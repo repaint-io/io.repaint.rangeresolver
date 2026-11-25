@@ -250,7 +250,7 @@
      <extensions>
       <extension>
         <groupId>eu.maveniverse.maven.njord</groupId>
-        <artifactId>extension3</artifactId>
+        <artifactId>extension3-jreleaser</artifactId>
         <version>${version.njord}</version>
       </extension>
     </extensions>

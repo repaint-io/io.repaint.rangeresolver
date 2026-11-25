@@ -1,0 +1,69 @@
+project:
+  name: io.repaint.rangeresolver
+  description: Maven Artifact Range Resolution Manager
+  longDescription: Maven Artifact Range Resolution Manager
+  links:
+    homepage: https://github.com/repaint-io/io.repaint.rangeresolver
+  authors:
+    - Mark Derricutt
+  license: APACHE-2.0
+  inceptionYear: "2016"
+  stereotype: NONE
+  languages:
+    java:
+      version: "26"
+      groupId: io.repaint
+      artifactId: io.repaint.rangeresolver
+release:
+  github:
+    overwrite: true
+    branch: main
+    tagName: v{{projectVersion}}
+    releaseName: 'Release v{{projectVersion}}'
+    skipTag: true
+    changelog:
+      skipMergeCommits: true
+      formatted: ALWAYS
+      # Commits use scoped subjects ("<scope>[, <scope>...]: description"), so
+      # rather than a preset we label by scope. Older "type(scope):" subjects
+      # are also matched on their scope.
+      format: '- {{commitShortHash}} {{commitTitle}}'
+      labelers:
+        - label: resolver
+          title: 'regex:^(?:\w+\()?(?:[\w-]+,\s*)*(?:resolver|rangeresolver)(?:,\s*[\w-]+)*\)?!?:\s.*'
+          order: 10
+        - label: dependencies
+          title: 'regex:^(?:\w+\()?(?:[\w-]+,\s*)*(?:deps|dependencies)(?:,\s*[\w-]+)*\)?!?:\s.*'
+          order: 20
+        - label: build
+          title: 'regex:^(?:[\w-]+,\s*)*(?:build|release|ci|maven|tiles)(?:,\s*[\w-]+)*(?:\([\w,\s-]+\))?!?:\s.*'
+          order: 30
+        - label: docs
+          title: 'regex:^(?:\w+\()?(?:[\w-]+,\s*)*(?:docs|site)(?:,\s*[\w-]+)*\)?!?:\s.*'
+          order: 40
+        - label: maintenance
+          title: 'regex:^(?:[\w-]+,\s*)*(?:style|refactor|chore|test)(?:,\s*[\w-]+)*(?:\([\w,\s-]+\))?!?:\s.*'
+          order: 50
+      categories:
+        - title: '🔍 Resolver'
+          key: resolver
+          labels: [resolver]
+          order: 10
+        - title: '📦 Dependencies'
+          key: dependencies
+          labels: [dependencies]
+          order: 20
+        - title: '🛠 Build'
+          key: build
+          labels: [build]
+          order: 30
+        - title: '📝 Documentation'
+          key: docs
+          labels: [docs]
+          order: 40
+        - title: '🧹 Maintenance'
+          key: maintenance
+          labels: [maintenance]
+          order: 50
+      contributors:
+        format: "- {{contributorName}}{{#contributorUsernameAsLink}} ({{.}}){{/contributorUsernameAsLink}}"
