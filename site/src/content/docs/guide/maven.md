@@ -125,6 +125,12 @@ After resolving, `resolve-deps` updates the version of every artifact with a `re
 - **`.mvn/extensions.xml`** build extensions.
 - **`Dockerfile*`** `FROM` lines, which are pinned to the image digest from [`resolve docker`](../../language/docker/).
 
+The search for `pom.xml`, `tile.xml` and `Dockerfile*` files skips version control metadata directories, so files
+there, such as the working copies Jujutsu checks out under `.jj/run/` for `jj run`, are never read or rewritten. The
+directories skipped are those of Git (`.git`), Jujutsu (`.jj`), Subversion (`.svn`), Mercurial (`.hg`), Bazaar
+(`.bzr`), CVS (`CVS`), Darcs (`_darcs`), Pijul (`.pijul`), Sapling (`.sl`), Monotone (`_MTN`), RCS (`RCS`) and SCCS
+(`SCCS`). The same search finds the files that [pruning](#pruning-unused-records) checks for references.
+
 Artifacts built by the current reactor are never rewritten. Before changing a file, the plugin saves the original as
 `<name>.orig`.
 
