@@ -711,6 +711,9 @@ public final class RepositoryResolver {
             } else {
                 boolean deprecated = resolve.resolveType() == ResolveType.DEPRECATE;
                 boolean blacklisted = resolve.resolveType() == ResolveType.BLACKLIST;
+                // An override's local lock is discarded, so its resolution must always be returned, even when
+                // unchanged, or an imported lock for the same artifact takes its place.
+                boolean overridden = resolve.resolveType() == ResolveType.OVERRIDE;
 
                 Range constrainedRange = resolvedVersionRange.get();
                 String boundVersion =
@@ -724,6 +727,7 @@ public final class RepositoryResolver {
                 if (previouslyLockedResolution == null
                         || deprecated
                         || blacklisted
+                        || overridden
                         || isNewerVersion(boundVersion, previouslyLockedResolution.version())) {
                     String existingVersion =
                             previouslyLockedResolution == null ? "[undefined]" : previouslyLockedResolution.version();

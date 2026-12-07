@@ -200,6 +200,22 @@ Feature: Range Resolver
     When resolving
     Then the resolution of "com.fasterxml.jackson.core:jackson-annotations" should be "2.8.0"
 
+  Scenario Outline: Overrides are kept whether they resolve higher, equal or lower than the locked version
+    Given the following script:
+      """
+      repository https://repo1.maven.org/maven2;
+      override highest com.fasterxml.jackson.core:jackson-annotations:[<override>];
+      locked com.fasterxml.jackson.core:jackson-annotations:<locked>;
+      """
+    When resolving
+    Then the resolution of "com.fasterxml.jackson.core:jackson-annotations" should be "<override>"
+
+    Examples:
+      | case   | locked | override |
+      | higher | 2.8.0  | 2.9.0    |
+      | same   | 2.8.0  | 2.8.0    |
+      | lower  | 2.9.0  | 2.8.0    |
+
   Scenario: Unresolvable dependencies keep their previous resolutions
     Given the following script:
       """
