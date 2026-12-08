@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#MISE description="Release to Maven Central, then publish the GitHub release"
+#MISE env={RELEASE_BRANCH="{{vars.release_branch}}"}
+#USAGE arg "[mode]" help="semverbot bump mode passed to sbot as -m MODE" default="patch"
+set -euo pipefail
+
+# Remember where the release branch was, so a declined release can put it back.
+original_branch_commit="$(jj log --no-graph -r "$RELEASE_BRANCH" -T commit_id)"
+
+RELEASE_VIA_GITHUB_RELEASE=1 mise run release "${usage_mode}"
+
+version="$(sbot get version)"
+
+# Checkpoint between the Maven Central deploy and anything reaching GitHub.
+read -r -p "Are you happy with the Maven Central release? Deploy the GitHub release? [y/N] " answer </dev/tty
+case "$answer" in
+  [yY] | [yY][eE][sS]) ;;
+  *)
+    git tag -d "v$version"
+    jj bookmark set "$RELEASE_BRANCH" -r "$original_branch_commit"
+    echo "Stopping before the GitHub release; removed local tag v$version and moved $RELEASE_BRANCH back." >&2
+    exit 1
+    ;;
+esac
+
+# Push the release branch and tag so GitHub has both before the GitHub
+# release is created; otherwise GitHub creates the tag at the branch's old tip.
+jj git push -b "$RELEASE_BRANCH"
+git push origin "v$version"
+
+mvn njord:publish -Dnjord.publisher=jreleaser
