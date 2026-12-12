@@ -6,3 +6,8 @@ java = "temurin-26.0.2.1+1"
 [vars]
 # Branch the release tasks move to the release commit and push.
 release_branch = "main"
+
+[tasks.dev-site]
+dir = "site"
+run = "npm install && npm run dev"
+
