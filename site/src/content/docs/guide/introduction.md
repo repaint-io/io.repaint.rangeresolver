@@ -37,6 +37,9 @@ reach it through the companion **rangeresolver-maven-plugin**. The plugin reads 
 the chosen versions into your POMs, and publishes them as Maven properties (`jackson-databind.version` and so on).
 See [Using with Apache Maven](../maven/).
 
+For [bld](https://rife2.com/bld) projects, the **rangeresolver-bld** extension reads `bld.deps` and supplies the
+resolved versions to your build file. See [Using with bld](../bld/).
+
 You can also embed the library directly. See [Using the Java API](../java-api/).
 
 ## Coordinates

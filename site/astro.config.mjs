@@ -29,6 +29,7 @@ export default defineConfig({
           items: [
             { label: 'Introduction', slug: 'guide/introduction' },
             { label: 'Using with Apache Maven', slug: 'guide/maven' },
+            { label: 'Using with bld', slug: 'guide/bld' },
             { label: 'Getting started', slug: 'guide/getting-started' },
             { label: 'How resolution works', slug: 'guide/resolution' },
             { label: 'Using the Java API', slug: 'guide/java-api' },
