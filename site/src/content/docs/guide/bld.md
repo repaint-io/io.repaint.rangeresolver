@@ -12,9 +12,13 @@ the versions of your bld extensions up to date.
 Add the extension to `lib/bld/bld-wrapper.properties`, and make sure Maven Central is one of the repositories:
 
 ```properties title="lib/bld/bld-wrapper.properties"
-bld.extensions.deps=io.repaint:rangeresolver-bld:<latest release>
+bld.extensions.deps=io.repaint:rangeresolver-bld
 bld.repositories=MAVEN_CENTRAL,RIFE2_RELEASES
 ```
+
+Without a version, bld picks up the latest release of the extension. The extension prints a warning for any bld
+extension declared this way. Add a version, such as `io.repaint:rangeresolver-bld:NNN`, for reproducible builds. The
+extension can then keep that version up to date (see [Extension versions](#extension-versions)).
 
 ## Where `bld.deps` lives
 
@@ -152,7 +156,8 @@ Until it is resolved, the dependency isn't declared in `bld.deps`, so [verifying
 
 Every `bld.extension*` entry in `lib/bld/bld-wrapper.properties` whose artifact has a record in `bld.deps` is
 rewritten to the resolved version. Add a `resolve` statement for an extension, including rangeresolver-bld itself,
-to keep it up to date along with your other dependencies.
+to keep it up to date along with your other dependencies. Entries without a version are left as they are, with a
+warning suggesting the version to add.
 
 Only those entries are changed, and the rest of the file is left as it is. When an entry changes, the file gets an
 `Updated by` comment with the time of the update.
