@@ -27,11 +27,11 @@ Use `BldDeps.dep` in place of a version in the build file. It takes the version 
 `deprecated` record for the artifact:
 
 ```java title="src/bld/java/com/example/ExampleBuild.java"
-import io.repaint.rangeresolver.bld.BldDepsProject;
+import io.repaint.rangeresolver.bld.DepsBasedProject;
 
 import static io.repaint.rangeresolver.bld.BldDeps.dep;
 
-public class ExampleBuild extends BldDepsProject {
+public class ExampleBuild extends DepsBasedProject {
     public ExampleBuild() {
         // ...
         scope(compile)
@@ -55,13 +55,13 @@ A `blacklisted` artifact still fails, fallback or not.
 
 ## Build commands
 
-bld only finds build commands on the build class and its superclasses, so the extension provides them through a
-base class. Extend `BldDepsProject` instead of `Project`:
+The extension provides its commands through base classes. Extend `DepsBasedProject` instead of `Project`, or
+`DepsBasedWebProject` instead of `WebProject`:
 
 ```java title="src/bld/java/com/example/ExampleBuild.java"
-import io.repaint.rangeresolver.bld.BldDepsProject;
+import io.repaint.rangeresolver.bld.DepsBasedProject;
 
-public class ExampleBuild extends BldDepsProject {
+public class ExampleBuild extends DepsBasedProject {
     // ...
 }
 ```
@@ -77,7 +77,7 @@ to keep resolutions unlocked:
 
 ```java
 @Override
-protected void configureResolveDeps(BldResolveDepsOperation operation) {
+public void configureResolveDeps(BldResolveDepsOperation operation) {
     operation.filterUsed(true).lockDeps(false);
 }
 ```
@@ -86,27 +86,24 @@ With locking turned off, `resolve-deps` leaves its results as `resolved` records
 tested them. With the default configuration, `resolve-deps` has already locked everything, so `lock-deps` has
 nothing to do.
 
-If your build already extends another project class, such as `WebProject`, add the commands yourself with the
-operations instead:
+### Other project classes
+
+If your build extends some other project class, implement `DepsBuildCommands` and call `registerDepsCommands()`
+from the constructor. It adds the commands to the build, and the `configure` methods work the same way:
 
 ```java title="src/bld/java/com/example/ExampleBuild.java"
-@BuildCommand(value = "resolve-deps", summary = "Resolves bld.deps")
-public void resolveDeps() throws Exception {
-    new BldResolveDepsOperation().fromProject(this).lockDeps(true).execute();
-    download();
-    purge();
-}
+import io.repaint.rangeresolver.bld.DepsBuildCommands;
 
-@BuildCommand(value = "lock-deps", summary = "Locks the resolved versions in bld.deps")
-public void lockDeps() throws Exception {
-    new BldLockDepsOperation().execute();
-}
-
-@BuildCommand(value = "verify-deps", summary = "Verifies all dependencies are declared in bld.deps")
-public void verifyDeps() throws Exception {
-    new BldVerifyDepsOperation().fromProject(this).execute();
+public class ExampleBuild extends SomeProject implements DepsBuildCommands {
+    public ExampleBuild() {
+        registerDepsCommands();
+        // ...
+    }
 }
 ```
+
+`SomeProject` must extend bld's `BaseProject`, as `Project` and `WebProject` do. A command your build already
+declares with `@BuildCommand`, such as its own `verify-deps`, takes precedence over the one the extension adds.
 
 ## The update cycle
 
