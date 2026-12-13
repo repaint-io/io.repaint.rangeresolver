@@ -45,6 +45,11 @@ public final class RepositoryWriter {
                 }
             }
 
+            for (var repositoryCooldown : rangeResolver.repositoryCooldowns()) {
+                printComments(pw, repositoryCooldown.comments());
+                pw.printf("repository %s cooldown %d;\n", repositoryCooldown.name(), repositoryCooldown.cooldown());
+            }
+
             if (!rangeResolver.imports().isEmpty()) {
                 pw.println();
 

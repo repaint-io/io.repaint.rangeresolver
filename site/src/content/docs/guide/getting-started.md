@@ -5,23 +5,17 @@ description: Write your first pom.deps script and resolve it.
 
 This walk-through builds a small `pom.deps` file from scratch and shows how it changes as it is resolved and locked.
 
-## 1. Declare a repository
+## 1. Repositories
 
-Every script that resolves Maven artifacts needs at least one repository.
+Maven Central is built in as the repository `central`, so a script needs no `repository` statement to use
+it. Requests without a `via` clause search it, and `via central` searches only it. Its id is `central` too, so
+`<server>` and `<mirror>` entries in `settings.xml` with `<id>central</id>` apply to it.
 
-```rangeresolver
-repository https://repo1.maven.org/maven2/ as central;
-```
-
-The `as central` part names the repository. Names let you send different requests to different repositories, and
-they double as repository ids, so `<server>` and `<mirror>` entries in `settings.xml` with `<id>central</id>` apply
-to it.
+Declare your other repositories with `repository` statements. See [Repositories](../../language/repositories/).
 
 ## 2. Ask for some versions
 
 ```rangeresolver
-repository https://repo1.maven.org/maven2/ as central;
-
 resolve highest com.google.guava:guava:[33.0.0-jre,34.0.0) via central;
 resolve lowest  org.slf4j:slf4j-api:[2.0.0,3.0.0) via central;
 ```
@@ -44,8 +38,6 @@ Running the resolver (with Maven, `mvn rangeresolver:resolve-deps`; see
 [Using with Apache Maven](../maven/)) queries the repositories and appends what it found:
 
 ```rangeresolver
-repository https://repo1.maven.org/maven2/ as central;
-
 resolve highest com.google.guava:guava:[33.0.0-jre,34.0.0) via central;
 resolve lowest org.slf4j:slf4j-api:[2.0.0,3.0.0) via central;
 

@@ -2,9 +2,11 @@ grammar RangeResolver;
 
 // A script is a sequence of statements. Comments bind to the statement that follows
 // them; any comments left over at the end of the file are accepted and discarded.
-resolver: ( repository | allow | withhold | imported | override | resolve | deprecate | blacklist | alias | resolved | deprecated | blacklisted | locked )* comment* EOF;
+resolver: ( repository | repositoryCooldown | allow | withhold | imported | override | resolve | deprecate | blacklist | alias | resolved | deprecated | blacklisted | locked )* comment* EOF;
 
 repository: comment*  REPOSITORY href repositoryGrouping? cooldown? SEMI;
+// Sets the cooldown of a named repository, or of the built-in `central`, apart from its declaration.
+repositoryCooldown: comment* REPOSITORY value cooldown SEMI;
 allow: comment* ALLOW ALLOWABLE REGEX_VALUE SEMI;
 withhold: comment* WITHHOLD REGEX_VALUE SEMI;
 imported: comment* IMPORT resolvedArtifact SEMI;

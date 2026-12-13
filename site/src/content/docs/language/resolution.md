@@ -68,7 +68,7 @@ exactly `release`.
 the cooldown for one artifact or, with `cooldown 0`, exempt a trusted one:
 
 ```rangeresolver
-repository https://repo1.maven.org/maven2/ cooldown 7;
+repository central cooldown 7;
 
 // A risky dependency waits a month.
 resolve highest com.example:fragile:[1.0,2.0) cooldown 30;

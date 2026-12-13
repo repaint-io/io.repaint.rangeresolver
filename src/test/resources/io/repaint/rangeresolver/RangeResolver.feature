@@ -123,7 +123,7 @@ Feature: Range Resolver
   Scenario: Resolutions may declare their own cooldown
     Given the following raw script:
       """
-      repository https://repo1.maven.org/maven2 cooldown 7;
+      repository https://repo.example.com/public cooldown 7;
       repository https://repo.example.com/releases as releases;
       blacklist highest io.repaint:io.repaint.old:[1.0.0,2.0.0) cooldown 3;
       deprecate highest io.repaint:io.repaint.test:[1.0.0,2.0.0) cooldown 0;
@@ -134,7 +134,7 @@ Feature: Range Resolver
     When writing the DSL back out
     Then it should match the follow script:
       """
-      repository https://repo1.maven.org/maven2 cooldown 7;
+      repository https://repo.example.com/public cooldown 7;
       repository https://repo.example.com/releases as releases;
 
       blacklist highest io.repaint:io.repaint.old:[1.0.0,2.0.0) cooldown 3;
@@ -146,6 +146,53 @@ Feature: Range Resolver
 
       override highest io.repaint:io.repaint.core:[1.0.0,2.0.0) cooldown 30;
       """
+
+  Scenario: Repository cooldowns may be declared apart from the repository
+    Given the following raw script:
+      """
+      repository https://repo.example.com/releases as releases;
+      // hold back public releases
+      repository central cooldown 7;
+      repository releases cooldown 3;
+      resolve highest io.repaint:io.repaint.api:[1.0.0,2.0.0) via releases;
+      """
+    When writing the DSL back out
+    Then it should match the follow script:
+      """
+      repository https://repo.example.com/releases as releases;
+      // hold back public releases
+      repository central cooldown 7;
+      repository releases cooldown 3;
+
+      resolve highest io.repaint:io.repaint.api:[1.0.0,2.0.0) via releases;
+      """
+
+  Scenario: Declaring Maven Central fails resolution
+    Given the following script:
+      """
+      repository https://repo1.maven.org/maven2 as central;
+      resolve highest com.fasterxml.jackson.core:jackson-annotations:[2.8.0];
+      """
+    When resolving
+    Then it should fail with a message containing "Repository https://repo1.maven.org/maven2 is redundant: Maven Central is always available as 'central'."
+
+  Scenario: Resolution via central uses the built-in Maven Central
+    Given the following script:
+      """
+      repository https://repo.example.com/releases as releases;
+      resolve highest com.fasterxml.jackson.core:jackson-annotations:[2.8.0] via central;
+      """
+    When resolving
+    Then the resolution of "com.fasterxml.jackson.core:jackson-annotations" should be "2.8.0"
+
+  Scenario: Resolution via an undeclared grouping logs a warning
+    Given the following script:
+      """
+      repository file:///nonexistent/repository as releases;
+      resolve highest com.example:widgets:[1.0.0,2.0.0) via staging;
+      """
+    When resolving
+    Then a warning message "No repository is declared as 'staging', so com.example:widgets can only be resolved from the local repository" should be logged
 
   Scenario: A script may end with a comment
     Given the following raw script:
@@ -158,7 +205,6 @@ Feature: Range Resolver
   Scenario: Resolve resolved artifact with Aether
     Given the following script:
       """
-      repository https://repo1.maven.org/maven2;
       resolve lowest com.fasterxml.jackson.core:jackson-annotations:[2.7.0,3.0.0];
       """
     When resolving
@@ -167,7 +213,6 @@ Feature: Range Resolver
   Scenario: Resolution filtering should default to preventing SNAPSHOTS selection from Aether
     Given the following script:
       """
-      repository https://repo1.maven.org/maven2;
       resolve highest com.fasterxml.jackson.core:jackson-annotations:[2.7.0,3.0.0];
       """
     When resolving
@@ -176,7 +221,6 @@ Feature: Range Resolver
   Scenario: Resolution filtering should limit range selection from Aether
     Given the following script:
       """
-      repository https://repo1.maven.org/maven2;
       resolve highest com.fasterxml.jackson.core:jackson-annotations:[2.7.0,3.0.0] filtering /^.*(SNAPSHOT|PR|rc).*$/;
       """
     When resolving
@@ -185,7 +229,6 @@ Feature: Range Resolver
   Scenario: Resolution filtering should allow for explicit SNAPSHOT selection from Aether
     Given the following script:
       """
-      repository https://repo1.maven.org/maven2;
       resolve snapshot com.fasterxml.jackson.core:jackson-annotations:[2.8.0,3.0.0];
       """
     When resolving
@@ -194,7 +237,6 @@ Feature: Range Resolver
   Scenario: Resolution allow for explicit locked versions from Aether
     Given the following script:
       """
-      repository https://repo1.maven.org/maven2;
       resolve highest com.fasterxml.jackson.core:jackson-annotations:[2.8.0];
       """
     When resolving
@@ -203,7 +245,6 @@ Feature: Range Resolver
   Scenario Outline: Overrides are kept whether they resolve higher, equal or lower than the locked version
     Given the following script:
       """
-      repository https://repo1.maven.org/maven2;
       override highest com.fasterxml.jackson.core:jackson-annotations:[<override>];
       locked com.fasterxml.jackson.core:jackson-annotations:<locked>;
       """
@@ -219,10 +260,10 @@ Feature: Range Resolver
   Scenario: Unresolvable dependencies keep their previous resolutions
     Given the following script:
       """
-      repository file:///nonexistent/repository;
-      blacklist highest org.bouncycastle:bcprov-jdk15on:[1.4.0,2.0.0);
-      deprecate highest joda-time:joda-time:[2.15.0,3.0);
-      resolve highest com.fasterxml.jackson.core:jackson-core:[2.23.0,3.0.0);
+      repository file:///nonexistent/repository as nowhere;
+      blacklist highest org.bouncycastle:bcprov-jdk15on:[1.4.0,2.0.0) via nowhere;
+      deprecate highest joda-time:joda-time:[2.15.0,3.0) via nowhere;
+      resolve highest com.fasterxml.jackson.core:jackson-core:[2.23.0,3.0.0) via nowhere;
       blacklisted org.bouncycastle:bcprov-jdk15on:1.70;
       deprecated joda-time:joda-time:2.15.1;
       locked com.fasterxml.jackson.core:jackson-core:2.23.0;
@@ -267,7 +308,7 @@ Feature: Range Resolver
     Given the following script:
       """
       // comment
-      repository https://repo1.maven.org/maven2;
+      repository https://repo.example.com/public;
       // comment
       import com.talios:bill-of-materials:1.0.2;
       import com.talios.test:bill-of-materials:1.0.2;
@@ -294,7 +335,7 @@ Feature: Range Resolver
     Then it should match the follow script:
       """
       // comment
-      repository https://repo1.maven.org/maven2;
+      repository https://repo.example.com/public;
 
       // comment
       import com.talios:bill-of-materials:1.0.2;

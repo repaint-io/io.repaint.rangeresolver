@@ -75,6 +75,9 @@ import static io.repaint.rangeresolver.lang.RangeResolverVisitor.DEFAULT_GROUP;
 import static io.repaint.rangeresolver.lang.RangeResolverVisitor.FILTER_SNAPSHOTS;
 
 import static org.codehaus.plexus.util.CollectionUtils.mergeMaps;
+import static org.eclipse.aether.repository.RepositoryPolicy.CHECKSUM_POLICY_WARN;
+import static org.eclipse.aether.repository.RepositoryPolicy.UPDATE_POLICY_ALWAYS;
+import static org.eclipse.aether.repository.RepositoryPolicy.UPDATE_POLICY_DAILY;
 
 import static java.util.stream.Collectors.toList;
 
@@ -85,6 +88,20 @@ public final class RepositoryResolver {
 
     /** The extension of the artifact an {@code import} statement fetches. */
     public static final String DEPS = "deps";
+
+    /** The repository used when a script declares none: Maven Central, in the {@code default} grouping. */
+    public static final String MAVEN_CENTRAL = "https://repo1.maven.org/maven2";
+
+    /** The id of the default {@link #MAVEN_CENTRAL} repository, matching Maven's own id for Central. */
+    public static final String MAVEN_CENTRAL_ID = "central";
+
+    private static final Pattern CENTRAL_SCHEME = Pattern.compile("^https?://");
+    private static final Set<String> CENTRAL_LOCATIONS =
+            HashSet.of("repo1.maven.org/maven2", "repo.maven.apache.org/maven2");
+    private static final String CENTRAL_NAME_TAKEN = """
+            Repository %s is declared as 'central', which is now the built-in Maven Central repository (%s). \
+            Requests via central, and those without a via clause, search Maven Central rather than %s. Give it \
+            another name, or mirror central to it in settings.xml.""";
 
     private final Consumer<String> infoLogger;
     private final Consumer<String> warningLogger;
@@ -230,10 +247,12 @@ public final class RepositoryResolver {
      */
     public ResolutionResult resolveRanges(
             RangeResolver rangeResolver, String resolverReference, String sourceReference) {
-        List<RemoteRepository> repositories =
-                buildRepositories(rangeResolver.repositories().values());
+        checkForCentralRepositories(rangeResolver, resolverReference);
 
-        Function<RemoteRepository, Duration> cooldowns = cooldowns(rangeResolver, cooldownOverride);
+        List<RemoteRepository> repositories =
+                buildRepositories(declaredRepositories(rangeResolver, none(), updateSnapshots));
+
+        var cooldowns = cooldowns(rangeResolver, cooldownOverride);
 
         List<RangeResolver> importedResolvers =
                 parseImports(rangeResolver, sourceReference, session, repositories, cooldowns);
@@ -264,12 +283,14 @@ public final class RepositoryResolver {
         infoLogger.accept("Resolving metadata for " + resolverReference);
         List<Resolve> toResolve = imported.filter(isUpdatedAllowed).appendAll(rangeResolver.resolves());
 
+        unknownGroupings(rangeResolver, toResolve).forEach(warningLogger);
+
         resolveArtifacts(session, toResolve);
 
-        Function<Resolve, List<RemoteRepository>> buildRepositories =
-                memo(resolve -> buildRepositories(rangeResolver.repositories().get(resolve.grouping())));
+        var buildRepositories = memo((Resolve resolve) ->
+                buildRepositories(declaredRepositories(rangeResolver, some(resolve.grouping()), updateSnapshots)));
 
-        Function<Resolve, Option<Resolved>> resolveArtifact = memo(resolve -> {
+        var resolveArtifact = memo((Resolve resolve) -> {
             if (resolve.resolveType() == ResolveType.DOCKER) {
                 return resolveDockerImage(resolve);
             } else {
@@ -540,11 +561,8 @@ public final class RepositoryResolver {
      * Build remote repositories, applying the session's mirror, proxy and authentication selectors so that credentials
      * from {@code settings.xml} are attached.
      */
-    private List<RemoteRepository> buildRepositories(Iterable<Repository> repositories) {
-        java.util.List<RemoteRepository> declared = List.ofAll(repositories)
-                .map(repo -> buildRepository(repo, updateSnapshots))
-                .asJava();
-        return List.ofAll(repositorySystem.newResolutionRepositories(session, declared));
+    private List<RemoteRepository> buildRepositories(List<RemoteRepository> declared) {
+        return List.ofAll(repositorySystem.newResolutionRepositories(session, declared.asJava()));
     }
 
     /**
@@ -881,6 +899,104 @@ public final class RepositoryResolver {
     }
 
     /**
+     * The repositories a script resolves against, before mirrors, proxies and credentials are applied.
+     *
+     * <p>{@link #MAVEN_CENTRAL}, with the id {@link #MAVEN_CENTRAL_ID}, is always searched after the declared
+     * repositories of the {@code default} grouping, and is the only repository of the {@code central} grouping. It is
+     * not added to the model, so it is never written back out.
+     *
+     * @param rangeResolver the script.
+     * @param grouping the grouping to select, or none for every repository.
+     * @param updateSnapshots whether to check the repositories for updates on every request.
+     * @return the repositories.
+     */
+    static List<RemoteRepository> declaredRepositories(
+            RangeResolver rangeResolver, Option<String> grouping, boolean updateSnapshots) {
+        var repositories = grouping.isDefined()
+                ? rangeResolver.repositories().get(grouping.get())
+                : rangeResolver.repositories().values();
+
+        var declared =
+                List.ofAll(repositories).map(repo -> buildRepository(repositoryId(repo), repo.url(), updateSnapshots));
+
+        return grouping.forAll(List.of(DEFAULT_GROUP, MAVEN_CENTRAL_ID)::contains)
+                ? declared.append(buildRepository(MAVEN_CENTRAL_ID, MAVEN_CENTRAL, updateSnapshots))
+                : declared;
+    }
+
+    /**
+     * Warns of requests {@code via} a grouping that names no declared repository, as they can only be resolved from the
+     * local repository.
+     *
+     * @param rangeResolver the script being resolved.
+     * @param resolves the requests to resolve, including those imported.
+     * @return a warning for each unknown grouping, naming the requests that use it.
+     */
+    static List<String> unknownGroupings(RangeResolver rangeResolver, List<Resolve> resolves) {
+        var unknown = new java.util.TreeMap<String, java.util.Set<String>>();
+        for (var resolve : resolves) {
+            var grouping = resolve.grouping();
+            if (resolve.resolveType() != ResolveType.DOCKER
+                    && !List.of(DEFAULT_GROUP, MAVEN_CENTRAL_ID).contains(grouping)
+                    && !rangeResolver.repositories().containsKey(grouping)) {
+                unknown.computeIfAbsent(grouping, g -> new java.util.LinkedHashSet<>())
+                        .add(resolve.key());
+            }
+        }
+
+        return List.ofAll(unknown.entrySet())
+                .map(entry -> "No repository is declared as '%s', so %s can only be resolved from the local repository"
+                        .formatted(entry.getKey(), String.join(", ", entry.getValue())));
+    }
+
+    /**
+     * Rejects declarations of Maven Central, which is always available as {@link #MAVEN_CENTRAL_ID}.
+     *
+     * <p>Declaring the Central URL is redundant, whatever the declaration is named. Declaring another URL as
+     * {@code central} would once have sent {@code via central} requests to it, but they now always go to Maven Central.
+     * Only the script being resolved is checked, so published bills of materials that declare Central can still be
+     * imported.
+     *
+     * @param rangeResolver the script being resolved.
+     * @param resolverReference the script's name, for the error message.
+     * @throws IllegalStateException listing every such declaration.
+     */
+    static void checkForCentralRepositories(RangeResolver rangeResolver, String resolverReference) {
+        var problems = List.ofAll(rangeResolver.repositories().values()).flatMap(repo -> {
+            var named = repo.grouping().equals(MAVEN_CENTRAL_ID);
+            if (isMavenCentral(repo.url())) {
+                var instead = named || repo.grouping().equals(DEFAULT_GROUP)
+                        ? ""
+                        : " Use 'via central' in place of 'via %s'.".formatted(repo.grouping());
+                var cooldown = repo.cooldown() > 0
+                        ? " Use 'repository central cooldown %d;' to keep its cooldown.".formatted(repo.cooldown())
+                        : "";
+                return List.of("Repository %s is redundant: Maven Central is always available as 'central'."
+                                .formatted(repo.url())
+                        + instead
+                        + cooldown);
+            }
+
+            if (named) {
+                return List.of(CENTRAL_NAME_TAKEN.formatted(repo.url(), MAVEN_CENTRAL, repo.url()));
+            }
+
+            return List.<String>empty();
+        });
+
+        if (!problems.isEmpty()) {
+            throw new IllegalStateException(
+                    "Maven Central declared in %s:\n  %s".formatted(resolverReference, problems.mkString("\n  ")));
+        }
+    }
+
+    /** Whether a URL is Maven Central's, at either of its hosts, ignoring the scheme, case and a trailing slash. */
+    static boolean isMavenCentral(String url) {
+        var location = CENTRAL_SCHEME.matcher(url.toLowerCase(Locale.ROOT)).replaceFirst("");
+        return CENTRAL_LOCATIONS.contains(location.replaceAll("/+$", ""));
+    }
+
+    /**
      * A named repository ({@code repository <url> as <name>}) uses its name as its id, so it matches the
      * {@code <server>} and {@code <mirror>} entries in {@code settings.xml}. Unnamed repositories use their URL.
      */
@@ -904,6 +1020,15 @@ public final class RepositoryResolver {
         for (Repository repo : rangeResolver.repositories().values()) {
             cooldownDays.merge(repositoryId(repo), repo.cooldown(), Math::max);
         }
+
+        for (var repositoryCooldown : rangeResolver.repositoryCooldowns()) {
+            var ids = repositoryCooldown.name().equals(MAVEN_CENTRAL_ID)
+                    ? List.of(MAVEN_CENTRAL_ID)
+                    : List.ofAll(rangeResolver.repositories().get(repositoryCooldown.name()))
+                            .map(RepositoryResolver::repositoryId);
+            ids.forEach(id -> cooldownDays.merge(id, repositoryCooldown.cooldown(), Math::max));
+        }
+
         return remote -> Duration.ofDays(List.of(remote)
                 .appendAll(remote.getMirroredRepositories())
                 .map(r -> cooldownDays.getOrDefault(r.getId(), 0))
@@ -933,12 +1058,11 @@ public final class RepositoryResolver {
         return remote -> cooldown;
     }
 
-    private RemoteRepository buildRepository(AbstractRepository repo, boolean updateSnapshots) {
-        String updatePolicy =
-                updateSnapshots ? RepositoryPolicy.UPDATE_POLICY_ALWAYS : RepositoryPolicy.UPDATE_POLICY_DAILY;
+    private static RemoteRepository buildRepository(String id, String url, boolean updateSnapshots) {
+        var updatePolicy = updateSnapshots ? UPDATE_POLICY_ALWAYS : UPDATE_POLICY_DAILY;
 
-        RemoteRepository.Builder builder = new RemoteRepository.Builder(repositoryId(repo), "default", repo.url())
-                .setPolicy(new RepositoryPolicy(true, updatePolicy, RepositoryPolicy.CHECKSUM_POLICY_WARN));
+        var builder = new RemoteRepository.Builder(id, "default", url)
+                .setPolicy(new RepositoryPolicy(true, updatePolicy, CHECKSUM_POLICY_WARN));
 
         return builder.build();
     }

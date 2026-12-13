@@ -18,6 +18,14 @@ public abstract class AbstractRangeResolver {
     @Value.Parameter
     public abstract Multimap<String, Repository> repositories();
 
+    /// The `repository name cooldown days;` statements, in declaration order.
+    ///
+    /// @return the repository cooldowns.
+    @Value.Default
+    public List<RepositoryCooldown> repositoryCooldowns() {
+        return List.empty();
+    }
+
     /// The imported bills of materials, in declaration order.
     ///
     /// @return the imports.

@@ -9,7 +9,8 @@ Square brackets mark optional parts. `<regex>` is always written between slashes
 
 | Statement | Syntax | Notes |
 | --- | --- | --- |
-| repository | `repository <url> [as <name>] [cooldown <days>];` | `<name>` is the grouping and the repository id. It defaults to the `default` grouping, with the URL as the id. `<days>` holds back versions published more recently than that. [More](../../language/repositories/) |
+| repository | `repository <url> [as <name>] [cooldown <days>];` | `<name>` is the grouping and the repository id. It defaults to the `default` grouping, with the URL as the id. `<days>` holds back versions published more recently than that. Maven Central is built in as `central`, and declaring it is an error. [More](../../language/repositories/) |
+| repository cooldown | `repository <name> cooldown <days>;` | Sets the cooldown of the repositories named `<name>`, or of the built-in `central`, apart from their declaration. [More](../../language/repositories/#release-cooldown) |
 | import | `import <group>:<artifact>:<version>;` | Fetches `<group>:<artifact>:<version>:bill-of-materials@deps`. Duplicates are an error. [More](../../language/imports/) |
 | allow unlocked | `allow unlocked /<regex>/;` | Imported requests with matching keys may be re-resolved. [More](../../language/imports/#allow-unlocked) |
 | allow snapshots | `allow snapshots /<regex>/;` | Imported requests with matching keys use the `snapshot` bound. [More](../../language/imports/#allow-snapshots) |

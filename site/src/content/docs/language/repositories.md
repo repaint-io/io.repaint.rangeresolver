@@ -5,15 +5,35 @@ description: Declaring the Maven repositories a script resolves against.
 
 ```text
 repository <url> [as <name>] [cooldown <days>];
+repository <name> cooldown <days>;
 ```
 
-A `repository` statement adds a Maven repository to search.
+A `repository` statement adds a Maven repository to search. [Maven Central](#maven-central) is built in, so you only
+declare the others.
 
 ```rangeresolver
-repository https://repo1.maven.org/maven2/;
+repository https://repo.example.com/public/;
 repository https://repo.example.com/releases/ as internal;
 repository https://repo.example.com/snapshots/ as snapshots;
 ```
+
+## Maven Central
+
+Maven Central (`https://repo1.maven.org/maven2`) is always available, without being declared, as the repository
+`central`:
+
+- Requests without a `via` clause search it after any repositories declared without a name.
+- Requests `via central` search only it.
+- Its repository id is `central`, so `settings.xml` entries with `<id>central</id>` or `<mirrorOf>central</mirrorOf>`
+  apply to it.
+
+It is never written into the script. Declaring it is an error that fails resolution, whether by its URL (at
+`repo1.maven.org` or `repo.maven.apache.org`, with any name or none) or by naming another repository `central`. A
+repository named `central` used to receive `via central` requests, which now go to Maven Central, so the error says
+so. To send Central's traffic to a repository manager, mirror `central` in `settings.xml`.
+
+A request `via` a name that no repository is declared as can only be resolved from the local repository, and a
+warning says so.
 
 ## URLs
 
@@ -35,14 +55,13 @@ A [resolution request](../resolution/) searches one grouping: the one named by i
 has none. Several repositories can share a name, and a request `via` that name searches all of them.
 
 ```rangeresolver
-repository https://repo1.maven.org/maven2/ as central;
 repository https://repo.example.com/releases/ as internal;
 
 resolve highest org.slf4j:slf4j-api:[2.0.0,3.0.0) via central;
 resolve highest com.example:widgets:[1.0.0,2.0.0) via internal;
 ```
 
-[Imports](../imports/) are fetched from all declared repositories, whatever their grouping.
+[Imports](../imports/) are fetched from all declared repositories, whatever their grouping, and from Maven Central.
 
 ## Named repositories
 
@@ -67,12 +86,25 @@ repository that were published within that many days are held back, and each ran
 that is old enough:
 
 ```rangeresolver
-repository https://repo1.maven.org/maven2/ cooldown 7;
+repository https://repo.example.com/public/ cooldown 7;
 repository https://repo.example.com/releases/ as internal;
 ```
 
+A `repository <name> cooldown <days>;` statement sets the cooldown of a named repository apart from its declaration,
+and is the only way to give the built-in `central` one. It applies to every repository declared with that name:
+
+```rangeresolver
+repository https://repo.example.com/releases/ as internal;
+
+repository central cooldown 7;
+repository internal cooldown 1;
+```
+
+A name can be given a cooldown only once, either on its declaration or in its own statement, and must be `central`
+or the name of a declared repository.
+
 The cooldown belongs to the repository, so you can hold back releases from a public repository while picking up
-your own internal releases straight away. A repository without a `cooldown` clause has none. Where a mirror in
+your own internal releases straight away. A repository without a cooldown has none. Where a mirror in
 `settings.xml` stands in for several repositories, it uses the longest of their cooldowns.
 
 Maven metadata doesn't record when each version was published, so the resolver sends a `HEAD` request for each

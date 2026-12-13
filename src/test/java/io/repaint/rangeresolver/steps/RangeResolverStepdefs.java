@@ -266,6 +266,14 @@ public class RangeResolverStepdefs {
                 .isEqualTo(message);
     }
 
+    @Then("^it should fail with a message containing \"([^\"]*)\"$")
+    public void itShouldFailWithAMessageContaining(String message) {
+        if (rangeResolverException == null) {
+            fail("The script generated no exceptions, expected: %s", message);
+        }
+        assertThat(rangeResolverException.getMessage()).contains(message);
+    }
+
     @And("^a warning message \"([^\"]*)\" should be logged$")
     public void aWarningMessageShouldBeLogged(String message) {
         assertThat(warnMessages)

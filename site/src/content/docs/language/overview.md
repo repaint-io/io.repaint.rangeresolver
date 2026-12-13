@@ -8,7 +8,7 @@ semicolon. There are no blocks, no variables and no expressions.
 
 ```rangeresolver
 // Comments run to the end of the line.
-repository https://repo1.maven.org/maven2/ as central;
+repository https://repo.example.com/releases/ as internal;
 
 import com.example:platform-bom:4.2.0;
 allow unlocked /^com\.example:.*$/;
@@ -68,7 +68,7 @@ allowed and discarded.
 
 ```rangeresolver
 // Kept with the repository below, even if the file is reordered.
-repository https://repo1.maven.org/maven2/;
+repository https://repo.example.com/releases/;
 ```
 
 **Identifiers** cover group ids, artifact ids, versions and names. They may contain letters, digits, `.`, `-`, `_`,

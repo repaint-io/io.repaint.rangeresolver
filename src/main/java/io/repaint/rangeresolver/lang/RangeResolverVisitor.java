@@ -19,6 +19,7 @@ import io.repaint.rangeresolver.api.PropertyBased;
 import io.repaint.rangeresolver.api.Range;
 import io.repaint.rangeresolver.api.RangeResolver;
 import io.repaint.rangeresolver.api.Repository;
+import io.repaint.rangeresolver.api.RepositoryCooldown;
 import io.repaint.rangeresolver.api.Resolve;
 import io.repaint.rangeresolver.api.ResolveType;
 import io.repaint.rangeresolver.api.Resolved;
@@ -46,6 +47,7 @@ import static io.repaint.rangeresolver.api.ResolvedType.BLACKLISTED;
 import static io.repaint.rangeresolver.api.ResolvedType.DEPRECATED;
 import static io.repaint.rangeresolver.api.ResolvedType.LOCKED;
 import static io.repaint.rangeresolver.api.ResolvedType.RESOLVED;
+import static io.repaint.rangeresolver.lang.RepositoryResolver.MAVEN_CENTRAL_ID;
 
 import static java.util.regex.Pattern.CASE_INSENSITIVE;
 
@@ -115,6 +117,7 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
         List<Alias> aliases = mapList(ctx.alias(), this::resolveAlias);
 
         Multimap<String, Repository> repositoryMap = Multimaps.index(repositories, Repository::grouping);
+        var repositoryCooldowns = resolveRepositoryCooldowns(repositoryMap, ctx.repositoryCooldown());
 
         if (hasDuplicates(imports)) {
             throw new IllegalStateException("Duplicate import declaration found in " + sourceReference);
@@ -139,16 +142,17 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
         List<Resolved> blacklisted = mapList(ctx.blacklisted(), res -> resolveBlacklisted(effectivePropertyNames, res));
 
         return RangeResolver.of(
-                repositoryMap,
-                imports,
-                allowables,
-                withhelds,
-                allResolves,
-                aliases,
-                resolveds,
-                deprecateds,
-                blacklisted,
-                locked);
+                        repositoryMap,
+                        imports,
+                        allowables,
+                        withhelds,
+                        allResolves,
+                        aliases,
+                        resolveds,
+                        deprecateds,
+                        blacklisted,
+                        locked)
+                .withRepositoryCooldowns(repositoryCooldowns);
     }
 
     private Allow resolveAllow(RangeResolverParser.AllowContext rep) {
@@ -178,6 +182,42 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
         }
 
         return Repository.of(comments(rep.comment()), rep.href().getText(), grouping, cooldown);
+    }
+
+    /// Reads the `repository name cooldown days;` statements.
+    ///
+    /// @throws IllegalStateException if a name is given a cooldown twice, names no declared repository and is not
+    ///     `central`, or names repositories that already declare a cooldown.
+    private List<RepositoryCooldown> resolveRepositoryCooldowns(
+            Multimap<String, Repository> repositories,
+            java.util.List<RangeResolverParser.RepositoryCooldownContext> statements) {
+        var named = new java.util.HashSet<String>();
+        var cooldowns = List.<RepositoryCooldown>empty();
+        for (var statement : statements) {
+            var name = statement.value().getText();
+            var line = statement.REPOSITORY().getSymbol().getLine();
+
+            if (!named.add(name)) {
+                throw new IllegalStateException("Duplicate cooldown for repository '%s' at line %d in %s"
+                        .formatted(name, line, sourceReference));
+            }
+
+            if (!name.equals(MAVEN_CENTRAL_ID) && !repositories.containsKey(name)) {
+                throw new IllegalStateException("Cooldown for undeclared repository '%s' at line %d in %s"
+                        .formatted(name, line, sourceReference));
+            }
+
+            if (repositories.get(name).stream().anyMatch(repository -> repository.cooldown() > 0)) {
+                throw new IllegalStateException(
+                        "Repository '%s' already declares a cooldown, so it cannot be given another at line %d in %s"
+                                .formatted(name, line, sourceReference));
+            }
+
+            cooldowns = cooldowns.append(
+                    RepositoryCooldown.of(comments(statement.comment()), name, cooldownDays(statement.cooldown())));
+        }
+
+        return cooldowns;
     }
 
     /// Reads the days of a `cooldown` clause.
