@@ -1,5 +1,6 @@
 package io.repaint.rangeresolver.lang;
 
+import dev.zazr.collection.List;
 import dev.zazr.control.Option;
 
 import io.repaint.rangeresolver.api.RangeResolver;
@@ -58,12 +59,13 @@ public class RepositoryResolverTest {
         assertThat(rangeResolver.repositories().isEmpty()).isTrue();
 
         for (var grouping : java.util.List.of(Option.<String>none(), some(DEFAULT_GROUP), some("central"))) {
-            assertThat(declaredRepositories(rangeResolver, grouping, false))
+            assertThat(declaredRepositories(rangeResolver, grouping, List.empty(), false))
                     .extracting(RemoteRepository::getId, RemoteRepository::getUrl)
                     .containsExactly(tuple("central", "https://repo1.maven.org/maven2"));
         }
 
-        assertThat(declaredRepositories(rangeResolver, some("internal"), false)).isEmpty();
+        assertThat(declaredRepositories(rangeResolver, some("internal"), List.empty(), false))
+                .isEmpty();
     }
 
     @Test
@@ -77,18 +79,75 @@ public class RepositoryResolverTest {
         var publicRepository = tuple("https://repo.example.com/public", "https://repo.example.com/public");
         var internal = tuple("internal", "https://repo.example.com/releases");
 
-        assertThat(declaredRepositories(rangeResolver, none(), false))
+        assertThat(declaredRepositories(rangeResolver, none(), List.empty(), false))
                 .extracting(RemoteRepository::getId, RemoteRepository::getUrl)
                 .containsExactly(publicRepository, internal, central);
-        assertThat(declaredRepositories(rangeResolver, some(DEFAULT_GROUP), false))
+        assertThat(declaredRepositories(rangeResolver, some(DEFAULT_GROUP), List.empty(), false))
                 .extracting(RemoteRepository::getId, RemoteRepository::getUrl)
                 .containsExactly(publicRepository, central);
-        assertThat(declaredRepositories(rangeResolver, some("central"), false))
+        assertThat(declaredRepositories(rangeResolver, some("central"), List.empty(), false))
                 .extracting(RemoteRepository::getId, RemoteRepository::getUrl)
                 .containsExactly(central);
-        assertThat(declaredRepositories(rangeResolver, some("internal"), false))
+        assertThat(declaredRepositories(rangeResolver, some("internal"), List.empty(), false))
                 .extracting(RemoteRepository::getId, RemoteRepository::getUrl)
                 .containsExactly(internal);
+    }
+
+    @Test
+    public void defaultRepositoriesAreSearchedAfterMavenCentral() throws Exception {
+        var rangeResolver = parseRangeResolver("test", Reader.of("""
+                        repository https://repo.example.com/public;
+                        repository https://repo.example.com/releases as internal;
+                        """), "", "");
+        var defaults = List.of("https://repo.example.com/extra/");
+
+        var central = tuple("central", "https://repo1.maven.org/maven2");
+        var publicRepository = tuple("https://repo.example.com/public", "https://repo.example.com/public");
+        var internal = tuple("internal", "https://repo.example.com/releases");
+        var extra = tuple("https://repo.example.com/extra/", "https://repo.example.com/extra/");
+
+        assertThat(declaredRepositories(rangeResolver, none(), defaults, false))
+                .extracting(RemoteRepository::getId, RemoteRepository::getUrl)
+                .containsExactly(publicRepository, internal, central, extra);
+        assertThat(declaredRepositories(rangeResolver, some(DEFAULT_GROUP), defaults, false))
+                .extracting(RemoteRepository::getId, RemoteRepository::getUrl)
+                .containsExactly(publicRepository, central, extra);
+        assertThat(declaredRepositories(rangeResolver, some("central"), defaults, false))
+                .extracting(RemoteRepository::getId, RemoteRepository::getUrl)
+                .containsExactly(central);
+        assertThat(declaredRepositories(rangeResolver, some("internal"), defaults, false))
+                .extracting(RemoteRepository::getId, RemoteRepository::getUrl)
+                .containsExactly(internal);
+    }
+
+    @Test
+    public void declaredRepositoriesAreNotAddedAgainAsDefaults() throws Exception {
+        var rangeResolver = parseRangeResolver(
+                "test", Reader.of("repository https://repo.example.com/releases as internal;"), "", "");
+
+        assertThat(declaredRepositories(rangeResolver, none(), List.of("https://repo.example.com/releases/"), false))
+                .extracting(RemoteRepository::getId)
+                .containsExactly("internal", "central");
+    }
+
+    @Test
+    public void withDefaultRepositoriesLeavesOutMavenCentralAndDuplicates() {
+        var resolver = RepositoryResolver.createRepositoryResolver(_ -> {}, _ -> {}, "target/unused", "", "", false)
+                .withDefaultRepositories(
+                        "https://repo.example.com/extra",
+                        "https://repo.maven.apache.org/maven2/",
+                        "https://repo.example.com/extra/");
+
+        assertThat(resolver).extracting("defaultRepositories").isEqualTo(List.of("https://repo.example.com/extra"));
+    }
+
+    @Test
+    public void cooldownOverrideKeepsDefaultRepositories() {
+        var resolver = RepositoryResolver.createRepositoryResolver(_ -> {}, _ -> {}, "target/unused", "", "", false)
+                .withDefaultRepositories("https://repo.example.com/extra")
+                .withCooldownDays(3);
+
+        assertThat(resolver).extracting("defaultRepositories").isEqualTo(List.of("https://repo.example.com/extra"));
     }
 
     @Test
@@ -244,7 +303,7 @@ public class RepositoryResolverTest {
     public void defaultRepositoryIsNotWrittenBackOut() throws Exception {
         var script = "resolve highest org.slf4j:slf4j-api:[2.0.0,3.0.0);";
         var rangeResolver = parseRangeResolver("test", Reader.of(script), "", "");
-        declaredRepositories(rangeResolver, none(), false);
+        declaredRepositories(rangeResolver, none(), List.empty(), false);
 
         var written = new StringWriter();
         RepositoryWriter.writeRangeResolveSource(rangeResolver, written);

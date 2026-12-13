@@ -32,6 +32,18 @@ It is never written into the script. Declaring it is an error that fails resolut
 repository named `central` used to receive `via central` requests, which now go to Maven Central, so the error says
 so. To send Central's traffic to a repository manager, mirror `central` in `settings.xml`.
 
+## Default repositories
+
+A tool running the resolver can add default repositories of its own, such as the
+[bld extension](../../guide/bld/), which adds bld's RIFE2 repository (`https://repo.rife2.com/releases/`). They behave
+like undeclared, unnamed repositories:
+
+- Requests without a `via` clause search them after Maven Central.
+- Their repository id is their URL.
+- One the script already declares, by any name, is searched only as declared.
+
+Like Maven Central, they are never written into the script.
+
 A request `via` a name that no repository is declared as can only be resolved from the local repository, and a
 warning says so.
 

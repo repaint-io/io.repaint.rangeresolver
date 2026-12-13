@@ -131,7 +131,9 @@ If `resolve-deps` is configured not to lock, accept the results with `lock-deps`
 ## Resolving
 
 `BldResolveDepsOperation` resolves `bld.deps` against its [repositories](../../language/repositories/) and writes
-the results back to the script. It then updates `lib/bld/bld-wrapper.properties` (see
+the results back to the script. Besides Maven Central, it always searches bld's RIFE2 repository
+(`https://repo.rife2.com/releases/`), so bld extensions published there resolve without being declared (see
+[Default repositories](../../language/repositories/#default-repositories)). It then updates `lib/bld/bld-wrapper.properties` (see
 [Extension versions](#extension-versions)), and moves the project's dependencies to their new versions, so commands
 later in the same run, such as `download`, use them.
 

@@ -112,6 +112,7 @@ public final class RepositoryResolver {
     private final RepositorySystemSession session;
     private final ReleaseCooldown releaseCooldown;
     private final Option<Duration> cooldownOverride;
+    private final List<String> defaultRepositories;
 
     private RepositoryResolver(
             RepositorySystem repositorySystem,
@@ -121,11 +122,13 @@ public final class RepositoryResolver {
             String allowUnlocked,
             String allowSnapshots,
             boolean updateSnapshots,
-            Option<Duration> cooldownOverride) {
+            Option<Duration> cooldownOverride,
+            List<String> defaultRepositories) {
         this.repositorySystem = repositorySystem;
         this.session = session;
         this.releaseCooldown = ReleaseCooldown.create(infoLogger, warningLogger);
         this.cooldownOverride = cooldownOverride;
+        this.defaultRepositories = defaultRepositories;
         this.infoLogger = infoLogger;
         this.warningLogger = warningLogger;
         this.allowUnlocked = allowUnlocked;
@@ -162,7 +165,8 @@ public final class RepositoryResolver {
                 allowUnlocked,
                 allowSnapshots,
                 updateSnapshots,
-                none());
+                none(),
+                List.empty());
     }
 
     /**
@@ -195,7 +199,8 @@ public final class RepositoryResolver {
                 allowUnlocked,
                 allowSnapshots,
                 updateSnapshots,
-                none());
+                none(),
+                List.empty());
     }
 
     /**
@@ -222,7 +227,36 @@ public final class RepositoryResolver {
                 allowUnlocked,
                 allowSnapshots,
                 updateSnapshots,
-                some(Duration.ofDays(cooldownDays)));
+                some(Duration.ofDays(cooldownDays)),
+                defaultRepositories);
+    }
+
+    /**
+     * Returns a resolver that also searches the given repositories, as though every script declared them in the
+     * {@code default} grouping.
+     *
+     * <p>They are searched after the declared repositories and {@link #MAVEN_CENTRAL}, by requests without a
+     * {@code via} clause and by imports. A URL the script already declares, in any grouping, is not added again, and
+     * Maven Central is never added. Like Maven Central they are not added to the model, so they are never written back
+     * out. Each replaces the default repositories of this resolver.
+     *
+     * <p>This lets a build tool supply the repositories its own artifacts are published to, such as bld's RIFE2
+     * repository.
+     *
+     * @param urls the repository URLs.
+     * @return the resolver.
+     */
+    public RepositoryResolver withDefaultRepositories(String... urls) {
+        return new RepositoryResolver(
+                repositorySystem,
+                session,
+                infoLogger,
+                warningLogger,
+                allowUnlocked,
+                allowSnapshots,
+                updateSnapshots,
+                cooldownOverride,
+                List.of(urls).filter(url -> !isMavenCentral(url)).distinctBy(RepositoryResolver::normalizeUrl));
     }
 
     private static RepositorySystem newRepositorySystem() {
@@ -250,7 +284,7 @@ public final class RepositoryResolver {
         checkForCentralRepositories(rangeResolver, resolverReference);
 
         List<RemoteRepository> repositories =
-                buildRepositories(declaredRepositories(rangeResolver, none(), updateSnapshots));
+                buildRepositories(declaredRepositories(rangeResolver, none(), defaultRepositories, updateSnapshots));
 
         var cooldowns = cooldowns(rangeResolver, cooldownOverride);
 
@@ -287,8 +321,8 @@ public final class RepositoryResolver {
 
         resolveArtifacts(session, toResolve);
 
-        var buildRepositories = memo((Resolve resolve) ->
-                buildRepositories(declaredRepositories(rangeResolver, some(resolve.grouping()), updateSnapshots)));
+        var buildRepositories = memo((Resolve resolve) -> buildRepositories(
+                declaredRepositories(rangeResolver, some(resolve.grouping()), defaultRepositories, updateSnapshots)));
 
         var resolveArtifact = memo((Resolve resolve) -> {
             if (resolve.resolveType() == ResolveType.DOCKER) {
@@ -903,15 +937,20 @@ public final class RepositoryResolver {
      *
      * <p>{@link #MAVEN_CENTRAL}, with the id {@link #MAVEN_CENTRAL_ID}, is always searched after the declared
      * repositories of the {@code default} grouping, and is the only repository of the {@code central} grouping. It is
-     * not added to the model, so it is never written back out.
+     * not added to the model, so it is never written back out. The resolver's default repositories follow it in the
+     * {@code default} grouping, leaving out any the script declares.
      *
      * @param rangeResolver the script.
      * @param grouping the grouping to select, or none for every repository.
+     * @param defaultRepositories the URLs of the repositories to search after Maven Central.
      * @param updateSnapshots whether to check the repositories for updates on every request.
      * @return the repositories.
      */
     static List<RemoteRepository> declaredRepositories(
-            RangeResolver rangeResolver, Option<String> grouping, boolean updateSnapshots) {
+            RangeResolver rangeResolver,
+            Option<String> grouping,
+            List<String> defaultRepositories,
+            boolean updateSnapshots) {
         var repositories = grouping.isDefined()
                 ? rangeResolver.repositories().get(grouping.get())
                 : rangeResolver.repositories().values();
@@ -919,9 +958,24 @@ public final class RepositoryResolver {
         var declared =
                 List.ofAll(repositories).map(repo -> buildRepository(repositoryId(repo), repo.url(), updateSnapshots));
 
-        return grouping.forAll(List.of(DEFAULT_GROUP, MAVEN_CENTRAL_ID)::contains)
+        var central = grouping.forAll(List.of(DEFAULT_GROUP, MAVEN_CENTRAL_ID)::contains)
                 ? declared.append(buildRepository(MAVEN_CENTRAL_ID, MAVEN_CENTRAL, updateSnapshots))
                 : declared;
+
+        if (!grouping.forAll(DEFAULT_GROUP::equals)) {
+            return central;
+        }
+        var declaredUrls = List.ofAll(rangeResolver.repositories().values())
+                .map(repo -> normalizeUrl(repo.url()))
+                .toSet();
+        return central.appendAll(defaultRepositories
+                .filter(url -> !declaredUrls.contains(normalizeUrl(url)))
+                .map(url -> buildRepository(url, url, updateSnapshots)));
+    }
+
+    /** Normalizes a repository URL for comparison, ignoring case and any trailing slashes. */
+    static String normalizeUrl(String url) {
+        return url.replaceAll("/+$", "").toLowerCase(Locale.ROOT);
     }
 
     /**
