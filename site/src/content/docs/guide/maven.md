@@ -228,6 +228,22 @@ With `commitChanges` set, the goals that edit files commit their changes through
 and `pushChanges` also pushes them. Commits happen **only during a release**, that is, when a `release.properties`
 file is present, as it is while `maven-release-plugin` runs. This lets a release lock the versions it was built with.
 
+## Patches
+
+Set `writeDepsPatches` to also write the changes `resolve-deps`, `lock-deps`, `unlock-deps` and
+`update-lower-bounds` make to `pom.deps` as git patches, one for each artifact, to `target/deps-patches` (or
+`depsPatchDirectory`). Each has a subject such as `build(deps): Updated org.slf4j:slf4j-api from 2.0.16 to 2.0.17`,
+and they apply in order to `pom.deps` as it was before the goal ran, so you can commit the changes separately:
+
+```sh
+mvn rangeresolver:resolve-deps -DwriteDepsPatches=true
+git checkout pom.deps
+git am target/deps-patches/*.patch
+```
+
+The patches are authored by `Range Resolver <rangeresolver@repaint.io>` unless `depsPatchAuthor` names someone
+else, such as `-DdepsPatchAuthor='Jo Bloggs <jo@example.com>'`. Patches from an earlier run are removed first. Only `pom.deps` is patched, not the POMs `resolve-deps` rewrites.
+
 ## Parameter reference
 
 | Parameter | User property | Default | Goals |
@@ -243,6 +259,9 @@ file is present, as it is while `maven-release-plugin` runs. This lets a release
 | `relaxedGavs` | `relaxedGavs` | none | `resolve-deps` |
 | `testExclusions` | `testExclusions` | none | `resolve-deps` |
 | `prettyPrintPomFormat` | `prettyPrintPomFormat` | `false` | `resolve-deps` |
+| `writeDepsPatches` | `writeDepsPatches` | `false` | `resolve-deps`, `lock-deps`, `unlock-deps`, `update-lower-bounds` ([details](#patches)) |
+| `depsPatchDirectory` | `depsPatchDirectory` | `${project.build.directory}/deps-patches` | as `writeDepsPatches` |
+| `depsPatchAuthor` | `depsPatchAuthor` | `Range Resolver <rangeresolver@repaint.io>` | as `writeDepsPatches` |
 | `strictDependency` | `strictDependency` | `true` | `verify` |
 | `commitChanges` | none | `false` | goals that edit files |
 | `pushChanges` | none | `false` | goals that edit files |

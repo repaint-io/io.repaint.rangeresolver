@@ -183,6 +183,24 @@ Nothing is resolved, so no repository is contacted, and ranges without a record 
 `blacklist` ranges are left alone, as raising them would stop older versions being blacklisted. Only the statements
 change; the records and `lib/bld/bld-wrapper.properties` stay as they are.
 
+## Patches
+
+Run `resolve-deps`, `lock-deps` or `update-lower-bounds` with `-DwriteDepsPatches=true` to also write the changes
+they make to `bld.deps` as git patches, one for each artifact, to `build/deps-patches`. Each has a subject such as
+`build(deps): Updated org.slf4j:slf4j-api from 2.0.16 to 2.0.17`, and they apply in order to `bld.deps` as it was
+before the command ran, so you can commit the changes separately:
+
+```sh
+./bld -DwriteDepsPatches=true resolve-deps
+git checkout bld.deps
+git am build/deps-patches/*.patch
+```
+
+The patches are authored by `Range Resolver <rangeresolver@repaint.io>` unless `-DdepsPatchAuthor='Jo Bloggs <jo@example.com>'`
+names someone else, or the build class overrides `depsPatchAuthor()`. Patches from an earlier run are removed first. To always write them, or to write them elsewhere, override
+`depsPatchDirectory()` in the build class; returning `null` writes none. The operations take the directory with
+`patchDirectory(File)` and the author with `patchAuthor(String)`.
+
 ## Verifying
 
 `BldVerifyDepsOperation` checks that every dependency of the project, in every scope, has a `resolved`, `locked` or
