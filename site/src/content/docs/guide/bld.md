@@ -177,8 +177,8 @@ version in its `resolved`, `locked` or `deprecated` record. A range of `[1.0.0,2
 ```
 
 Nothing is resolved, so no repository is contacted, and ranges without a record are left as they are. Run
-`resolve-deps` first so the records hold the latest versions. The Maven plugin's
-[`update-lower-bounds`](../maven/#goals) goal, by contrast, resolves the script again before raising the bounds.
+`resolve-deps` first so the records hold the latest versions. This matches the Maven plugin's
+[`update-lower-bounds`](../maven/#goals) goal.
 
 `blacklist` ranges are left alone, as raising them would stop older versions being blacklisted. Only the statements
 change; the records and `lib/bld/bld-wrapper.properties` stay as they are.

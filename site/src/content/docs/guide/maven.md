@@ -106,7 +106,7 @@ mvn rangeresolver:resolve-deps -DcooldownDays=0
 | `resolve-deps` | `initialize` | Resolves `pom.deps`, writes the results back to it, and rewrites the project files ([details](#what-resolve-deps-rewrites)). |
 | `lock-deps` | `initialize` | Moves every `resolved` record to `locked`. |
 | `unlock-deps` | `initialize` | Moves every `locked` record back to `resolved`. The next `resolve-deps` then no longer treats those versions as a minimum. |
-| `update-lower-bounds` | `initialize` | Raises the lower bound of each `resolve` range to the newest version currently available in it. |
+| `update-lower-bounds` | `initialize` | Raises the lower bound of each `resolve`, `override` or `deprecate` range to the version in its `resolved`, `locked` or `deprecated` record, without resolving anything. `blacklist` ranges are left alone. |
 | `resolve-properties` | `initialize` | Sets a property for every `resolved`, `locked` and `deprecated` record in every module of the build ([details](#properties)). |
 | `attach-deps` | `verify` | Attaches `pom.deps` to the build as classifier `bill-of-materials`, type `deps`, so it is installed and deployed with the project. |
 | `verify` | `initialize` | Fails if the project declares a dependency that `pom.deps` doesn't cover ([details](#verify)). |
@@ -234,7 +234,7 @@ file is present, as it is while `maven-release-plugin` runs. This lets a release
 | --- | --- | --- | --- |
 | `allowUnlocked` | `allowUnlocked` | none | all |
 | `allowSnapshots` | `allowSnapshots` | none | all |
-| `cooldownDays` | `cooldownDays` | each repository's own `cooldown` | `resolve-deps`, `update-lower-bounds` ([details](../../language/repositories/#overriding-the-cooldown)) |
+| `cooldownDays` | `cooldownDays` | each repository's own `cooldown` | `resolve-deps` ([details](../../language/repositories/#overriding-the-cooldown)) |
 | `allowDeprecatedDependencies` | `allowDeprecatedDependencies` | `true` | `resolve-deps`, `resolve-properties` |
 | `allowBlacklistedDependencies` | `allowBlacklistedDependencies` | `true` | `resolve-deps` |
 | `filterUnusedDependencies` | `filterUnusedDependencies` | `false` | `resolve-deps` |
