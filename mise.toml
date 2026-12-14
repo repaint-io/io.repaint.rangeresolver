@@ -11,3 +11,8 @@ release_branch = "main"
 dir = "site"
 run = "npm install && npm run dev"
 
+
+[task_config]
+# Shared release tasks (github-release, release). mise caches the clone; run
+# `mise cache clear` to pick up new commits on main.
+includes = ["git::https://github.com/repaint-io/mise-shared-tasks.git//tasks?ref=main"]
