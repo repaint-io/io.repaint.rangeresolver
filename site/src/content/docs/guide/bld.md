@@ -75,6 +75,7 @@ public class ExampleBuild extends DepsBasedProject {
 | `resolve-deps` | Resolves `bld.deps`, locks the results, then downloads the new versions and purges the old ones. |
 | `lock-deps` | Moves every `resolved` record to `locked`, without resolving anything. |
 | `verify-deps` | Fails if the project has a dependency that `bld.deps` doesn't declare ([details](#verifying)). |
+| `update-lower-bounds` | Raises the lower bound of each `resolve`, `override` or `deprecate` range to the version `bld.deps` records for it ([details](#updating-lower-bounds)). |
 
 Override `configureResolveDeps` or `configureVerifyDeps` in your build class to change how they run, for example
 to keep resolutions unlocked:
@@ -163,6 +164,24 @@ warning suggesting the version to add.
 
 Only those entries are changed, and the rest of the file is left as it is. When an entry changes, the file gets an
 `Updated by` comment with the time of the update.
+
+## Updating lower bounds
+
+`BldUpdateLowerBoundsOperation` raises the lower bound of each `resolve`, `override` and `deprecate` range to the
+version in its `resolved`, `locked` or `deprecated` record. A range of `[1.0.0,2.0.0)` locked at `1.4.2` becomes
+`[1.4.2,2.0.0)`, so a later resolution can never pick an older version:
+
+```diff lang="rangeresolver"
+-resolve highest com.google.guava:guava:[33.0.0-jre,34.0.0);
++resolve highest com.google.guava:guava:[33.4.0-jre,34.0.0);
+```
+
+Nothing is resolved, so no repository is contacted, and ranges without a record are left as they are. Run
+`resolve-deps` first so the records hold the latest versions. The Maven plugin's
+[`update-lower-bounds`](../maven/#goals) goal, by contrast, resolves the script again before raising the bounds.
+
+`blacklist` ranges are left alone, as raising them would stop older versions being blacklisted. Only the statements
+change; the records and `lib/bld/bld-wrapper.properties` stay as they are.
 
 ## Verifying
 
