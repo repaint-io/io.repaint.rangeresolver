@@ -21,6 +21,8 @@ import io.repaint.rangeresolver.api.Resolved;
 import io.repaint.rangeresolver.api.ResolvedType;
 
 import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
+import org.apache.maven.artifact.versioning.InvalidVersionSpecificationException;
+import org.apache.maven.artifact.versioning.VersionRange;
 import org.apache.maven.repository.supplier.RepositorySystemSupplier;
 import org.apache.maven.repository.supplier.SessionBuilderSupplier;
 import org.eclipse.aether.RepositoryException;
@@ -328,13 +330,17 @@ public final class RepositoryResolver {
             if (resolve.resolveType() == ResolveType.DOCKER) {
                 return resolveDockerImage(resolve);
             } else {
-                return resolveArtifact(
+                return keepingNewerRecord(
+                        rangeResolver,
                         resolvedFromLocalForVersionChecking,
-                        resolverReference,
-                        session,
-                        buildRepositories.apply(resolve),
-                        cooldowns,
-                        resolve);
+                        resolve,
+                        resolveArtifact(
+                                resolvedFromLocalForVersionChecking,
+                                resolverReference,
+                                session,
+                                buildRepositories.apply(resolve),
+                                cooldowns,
+                                resolve));
             }
         });
 
@@ -394,6 +400,68 @@ public final class RepositoryResolver {
                 sortedUniqueDeprecated,
                 sortedUniqueResolved,
                 sortedUniqueLocked);
+    }
+
+    /// Keeps the version the script already records for a request when it is newer than the one resolved now, so a
+    /// resolution never moves backwards. That happens when an earlier run resolved without the release cooldown, such
+    /// as with `cooldownDays` set to zero, and a later run's cooldown still holds that version back.
+    ///
+    /// The recorded version is kept only while the request would still accept it: inside its range and not excluded
+    /// by its filter. A `resolved` record is kept only if it is also newer than the artifact's `locked` record, which
+    /// otherwise stays in place on its own. An override is never held to its previous version.
+    ///
+    /// @param rangeResolver the script, with the records from its previous resolution.
+    /// @param lockedFromLocal the script's locked, deprecated and blacklisted records, keyed by artifact.
+    /// @param resolve the request.
+    /// @param resolved the request's resolution now, if it has one.
+    /// @return the recorded resolution if it is to be kept, otherwise `resolved`.
+    private Option<Resolved> keepingNewerRecord(
+            RangeResolver rangeResolver,
+            Map<String, Resolved> lockedFromLocal,
+            Resolve resolve,
+            Option<Resolved> resolved) {
+        ResolvedType resolvedType = getResolvedType(resolve);
+        // An unresolvable deprecation or blacklisting already keeps its previous version, see orPreviously.
+        if (resolve.resolveType() == ResolveType.OVERRIDE || (resolvedType != RESOLVED && resolved.isEmpty())) {
+            return resolved;
+        }
+
+        List<Resolved> recorded = switch (resolvedType) {
+            case RESOLVED -> rangeResolver.resolved();
+            case DEPRECATED -> rangeResolver.deprecated();
+            case BLACKLISTED -> rangeResolver.blacklisted();
+            default -> List.empty();
+        };
+
+        Option<Resolved> kept = recorded.find(previous -> previous.key().equals(resolve.key())
+                && previous.resolutionType() == resolvedType
+                && accepts(resolve, previous.version())
+                && resolved.forAll(now -> isNewerVersion(previous.version(), now.version()))
+                && (resolvedType != RESOLVED
+                        || isNewerVersion(
+                                previous.version(),
+                                Option.ofNullable(lockedFromLocal.get(resolve.key()))
+                                        .map(Resolved::version)
+                                        .getOrNull())));
+
+        kept.forEach(previous -> infoLogger.accept(resolved.map(now -> "Keeping %s:%s, it is newer than %s"
+                        .formatted(previous.key(), previous.version(), now.version()))
+                .getOrElse(() ->
+                        "Keeping %s:%s, nothing newer resolves now".formatted(previous.key(), previous.version()))));
+        return kept.orElse(resolved);
+    }
+
+    /// Whether the request would accept the version: inside its range, and not excluded by its filter.
+    private static boolean accepts(Resolve resolve, String version) {
+        if (resolve.filtering().matcher(version).matches()) {
+            return false;
+        }
+        try {
+            return VersionRange.createFromVersionSpec(resolve.range().asVersionRange())
+                    .containsVersion(new DefaultArtifactVersion(version));
+        } catch (InvalidVersionSpecificationException e) {
+            return false;
+        }
     }
 
     /// Falls back to a request's previous resolution when it cannot be resolved now, such as when its repository is

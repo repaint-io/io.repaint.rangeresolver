@@ -257,6 +257,37 @@ Feature: Range Resolver
       | same   | 2.8.0  | 2.8.0    |
       | lower  | 2.9.0  | 2.8.0    |
 
+  # A ten year cooldown holds back every release since 2016, as a repository cooldown holds back a release an earlier
+  # run picked up with the cooldown turned off.
+  Scenario: A cooldown never moves a resolution back to an older version
+    Given the following script:
+      """
+      resolve highest com.fasterxml.jackson.core:jackson-annotations:[2.8.0,3.0.0) filtering /^.*(SNAPSHOT|PR|rc).*$/ cooldown 3650;
+      resolved com.fasterxml.jackson.core:jackson-annotations:2.23;
+      locked com.fasterxml.jackson.core:jackson-annotations:2.8.0;
+      """
+    When resolving
+    Then the resolution of "com.fasterxml.jackson.core:jackson-annotations" should be "2.23"
+
+  Scenario: A cooldown never moves a deprecation back to an older version
+    Given the following script:
+      """
+      deprecate highest com.fasterxml.jackson.core:jackson-annotations:[2.8.0,3.0.0) filtering /^.*(SNAPSHOT|PR|rc).*$/ cooldown 3650;
+      deprecated com.fasterxml.jackson.core:jackson-annotations:2.23;
+      """
+    When resolving
+    Then it should succeed
+    And the deprecated dependency "com.fasterxml.jackson.core:jackson-annotations" should be "2.23"
+
+  Scenario: A resolution moves back to an older version when its range no longer accepts the recorded one
+    Given the following script:
+      """
+      resolve highest com.fasterxml.jackson.core:jackson-annotations:[2.8.0];
+      resolved com.fasterxml.jackson.core:jackson-annotations:2.23;
+      """
+    When resolving
+    Then the resolution of "com.fasterxml.jackson.core:jackson-annotations" should be "2.8.0"
+
   Scenario: Unresolvable dependencies keep their previous resolutions
     Given the following script:
       """
