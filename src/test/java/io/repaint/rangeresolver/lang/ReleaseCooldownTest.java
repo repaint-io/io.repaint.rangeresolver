@@ -79,6 +79,87 @@ class ReleaseCooldownTest {
     }
 
     @Test
+    void usesTheDownloadedPomWhenTheRepositoryGivesNoPublishDate() throws Exception {
+        // The repository is not a file: one and there is no HTTP client, so it gives no publish dates.
+        RemoteRepository nexus = new RemoteRepository.Builder("nexus", "default", "https://nexus.example.com/").build();
+        download(nexus, "1.0", NOW.minus(Duration.ofDays(30)));
+        download(nexus, "1.1", NOW.minus(Duration.ofDays(2)));
+
+        assertThat(apply(r -> Duration.ofDays(7), java.util.Map.of("1.0", nexus, "1.1", nexus)))
+                .containsExactly("1.0");
+        assertThat(apply(r -> Duration.ofDays(1), java.util.Map.of("1.0", nexus, "1.1", nexus)))
+                .containsExactly("1.0", "1.1");
+    }
+
+    @Test
+    void usesTheDownloadedMetadataWhenThereIsNoDownloadedPom() throws Exception {
+        RemoteRepository nexus = new RemoteRepository.Builder("nexus", "default", "https://nexus.example.com/").build();
+        Path metadata = repoDir.resolve("local/com/example/widget/maven-metadata-nexus.xml");
+        Files.createDirectories(metadata.getParent());
+        Files.writeString(metadata, """
+                <metadata>
+                  <versioning>
+                    <versions>
+                      <version>1.0</version>
+                      <version>1.1</version>
+                    </versions>
+                    <lastUpdated>20261101000000</lastUpdated>
+                  </versioning>
+                </metadata>
+                """);
+
+        // Last updated 14 days before NOW.
+        assertThat(apply(r -> Duration.ofDays(7), java.util.Map.of("1.0", nexus, "1.1", nexus)))
+                .containsExactly("1.0", "1.1");
+        assertThat(apply(r -> Duration.ofDays(30), java.util.Map.of("1.0", nexus, "1.1", nexus)))
+                .isEmpty();
+    }
+
+    @Test
+    void ignoresDownloadsThatCannotBeTracedToTheRepository() throws Exception {
+        RemoteRepository nexus = new RemoteRepository.Builder("nexus", "default", "https://nexus.example.com/").build();
+        // Installed locally rather than downloaded from nexus.
+        Path pom = repoDir.resolve("local/com/example/widget/1.0/widget-1.0.pom");
+        Files.createDirectories(pom.getParent());
+        Files.writeString(pom, "<project/>");
+        Files.setLastModifiedTime(pom, FileTime.from(NOW.minus(Duration.ofDays(30))));
+        Files.writeString(pom.resolveSibling("_remote.repositories"), "widget-1.0.pom>=%n".formatted());
+        // nexus's metadata does not list 1.0.
+        Path metadata = repoDir.resolve("local/com/example/widget/maven-metadata-nexus.xml");
+        Files.writeString(
+                metadata,
+                "<metadata><versioning><versions><version>0.9</version></versions>"
+                        + "<lastUpdated>20261001000000</lastUpdated></versioning></metadata>");
+
+        assertThat(apply(r -> Duration.ofDays(7), java.util.Map.of("1.0", nexus)))
+                .isEmpty();
+    }
+
+    @Test
+    void usesTheRepositoryMetadataForLocallyInstalledVersions() throws Exception {
+        Path metadata = repoDir.resolve("local/com/example/widget/maven-metadata-test.xml");
+        Files.createDirectories(metadata.getParent());
+        Files.writeString(
+                metadata,
+                "<metadata><versioning><versions><version>1.0</version></versions>"
+                        + "<lastUpdated>20261001000000</lastUpdated></versioning></metadata>");
+
+        // The test repository is a file: one with no POMs, so only its downloaded metadata dates 1.0.
+        assertThat(apply(7, true, "1.0")).containsExactly("1.0");
+    }
+
+    @Test
+    void readsTheLastUpdatedTimeOfMetadataInUtc() throws Exception {
+        Path metadata = repoDir.resolve("maven-metadata.xml");
+        Files.writeString(
+                metadata, "<metadata><versioning><lastUpdated>20261215083325</lastUpdated></versioning></metadata>");
+
+        assertThat(ReleaseCooldown.lastUpdated(metadata).toOptional()).contains(Instant.parse("2026-12-15T08:33:25Z"));
+        assertThat(ReleaseCooldown.lastUpdated(repoDir.resolve("missing.xml")).isEmpty())
+                .isTrue();
+    }
+
+    @Test
     void disabledCooldownKeepsEverything() throws Exception {
         assertThat(apply(0, "1.0", "1.1")).containsExactly("1.0", "1.1");
     }
@@ -203,6 +284,19 @@ class ReleaseCooldownTest {
         Files.createDirectories(pom.getParent());
         Files.writeString(pom, "<project/>");
         Files.setLastModifiedTime(pom, FileTime.from(publishedAt));
+    }
+
+    /// Puts the version's POM in the local repository, as though it was downloaded from `repository` at `downloadedAt`.
+    private void download(RemoteRepository repository, String version, Instant downloadedAt) throws IOException {
+        Path pom = repoDir.resolve("local/com/example/widget/%s/widget-%s.pom".formatted(version, version));
+        Files.createDirectories(pom.getParent());
+        Files.writeString(pom, "<project/>");
+        Files.setLastModifiedTime(pom, FileTime.from(downloadedAt));
+        Files.writeString(
+                pom.resolveSibling("_remote.repositories"),
+                "widget-%s.pom>%s=%n".formatted(version, repository.getId()),
+                java.nio.file.StandardOpenOption.CREATE,
+                java.nio.file.StandardOpenOption.APPEND);
     }
 
     private RepositorySystemSession session() {

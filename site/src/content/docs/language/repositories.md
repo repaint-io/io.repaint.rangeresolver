@@ -128,9 +128,15 @@ never checked.
 A version that exists only in your local repository, such as one you installed yourself, is looked up in each of the
 request's repositories in turn, and the cooldown of the first one that has it applies.
 
-A version is held back whenever its publish date can't be found, for example when the repository doesn't send
-`Last-Modified`, or a locally installed version can't be found in any repository. Each held-back version is logged
-with the reason.
+When a repository doesn't give a date, for example because it doesn't send `Last-Modified` or fails the request, the
+time the version was downloaded from that repository is used instead. That's the modification time of its POM in your
+local repository, if the POM was downloaded from that repository rather than installed locally. Failing that, it's the
+`lastUpdated` time in that repository's metadata for the artifact, if the metadata lists the version. Neither is earlier
+than the real publish date, so a version can be held back for longer than the cooldown, but never for less. Each date
+found this way is logged.
+
+A version is held back whenever no date can be found at all, such as a locally installed version that no repository
+lists. Each held-back version is logged with the reason.
 
 Some things to be aware of:
 

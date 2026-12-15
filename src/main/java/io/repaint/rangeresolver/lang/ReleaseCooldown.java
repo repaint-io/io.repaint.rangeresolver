@@ -8,7 +8,11 @@ import dev.zazr.control.Option;
 import io.repaint.rangeresolver.api.Resolve;
 
 import org.eclipse.aether.RepositorySystemSession;
+import org.eclipse.aether.artifact.DefaultArtifact;
+import org.eclipse.aether.metadata.DefaultMetadata;
+import org.eclipse.aether.metadata.Metadata.Nature;
 import org.eclipse.aether.repository.AuthenticationContext;
+import org.eclipse.aether.repository.LocalArtifactRequest;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.eclipse.aether.resolution.VersionRangeResult;
 import org.eclipse.aether.version.Version;
@@ -25,6 +29,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -34,6 +39,8 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static dev.zazr.control.Option.none;
 import static dev.zazr.control.Option.some;
@@ -48,7 +55,16 @@ import static dev.zazr.control.Option.some;
 /// header of its POM, fetched with a `HEAD` request against the repository the version was found in. For `file:`
 /// repositories the POM's modification time is used instead.
 ///
-/// A version whose publish time cannot be determined is treated as too new, so the cooldown fails closed.
+/// When the repository a version was found in gives no publish time, such as a repository manager that answers the
+/// `HEAD` request without a `Last-Modified` header, or fails it, the time it was downloaded from that repository is
+/// used
+/// instead: the modification time of its POM, if the local repository records it as downloaded from that repository,
+/// or failing that the `lastUpdated` time in that repository's metadata for the artifact, if it lists the version. The
+/// same is tried for each of the request's repositories in turn for a version attributed to the local repository. Each
+/// is no earlier than the version's publication, so a version may be held back for longer than its cooldown, but never
+/// for less.
+///
+/// A version whose publish time still cannot be determined is treated as too new, so the cooldown fails closed.
 ///
 /// Note that a proxying repository manager may report when it cached the POM rather than when it was published
 /// upstream, which makes versions appear newer than they are.
@@ -160,11 +176,15 @@ final class ReleaseCooldown {
         if (rangeResult.getRepository(version) instanceof RemoteRepository remote) {
             Duration cooldown = cooldownOf.apply(remote);
             return isActive(cooldown)
-                    ? new Publication(cooldown, publishedAt(session, remote, resolve, version))
+                    ? new Publication(
+                            cooldown,
+                            publishedAt(session, remote, resolve, version)
+                                    .orElse(() -> downloadedAt(session, remote, resolve, version)))
                     : new Publication(cooldown, none());
         }
         for (RemoteRepository remote : repositories) {
-            Option<Instant> published = publishedAt(session, remote, resolve, version);
+            Option<Instant> published = publishedAt(session, remote, resolve, version)
+                    .orElse(() -> downloadedAt(session, remote, resolve, version));
             if (published.isDefined()) {
                 return new Publication(cooldownOf.apply(remote), published);
             }
@@ -177,6 +197,81 @@ final class ReleaseCooldown {
             RepositorySystemSession session, RemoteRepository remote, Resolve resolve, Version version) {
         URI pom = pomUri(remote, resolve, version);
         return publishedCache.computeIfAbsent(pom, uri -> fetchPublished(session, remote, uri));
+    }
+
+    /// When the version was downloaded from `remote`, for a repository that does not say when it was published: the
+    /// modification time of its POM, if the local repository records it as downloaded from `remote` rather than
+    /// installed locally, or else the time `remote`'s metadata for the artifact was last updated, if it lists the
+    /// version.
+    private Option<Instant> downloadedAt(
+            RepositorySystemSession session, RemoteRepository remote, Resolve resolve, Version version) {
+        Path base = session.getLocalRepository().getBasedir().toPath();
+        var manager = session.getLocalRepositoryManager();
+
+        var pom = manager.find(
+                session,
+                new LocalArtifactRequest(
+                        new DefaultArtifact(resolve.group(), resolve.artifact(), "", "pom", version.toString()),
+                        java.util.List.of(remote),
+                        ""));
+        Option<Instant> downloaded = (pom.isAvailable() && pom.getRepository() != null && pom.getPath() != null
+                        ? modifiedAt(pom.getPath())
+                        : Option.<Instant>none())
+                .orElse(() -> {
+                    Path metadata = base.resolve(manager.getPathForRemoteMetadata(
+                            new DefaultMetadata(
+                                    resolve.group(),
+                                    resolve.artifact(),
+                                    "maven-metadata.xml",
+                                    Nature.RELEASE_OR_SNAPSHOT),
+                            remote,
+                            ""));
+                    return lists(metadata, version)
+                            ? lastUpdated(metadata).orElse(() -> modifiedAt(metadata))
+                            : Option.<Instant>none();
+                });
+        downloaded.forEach(at -> infoLogger.accept("Using %s, when %s:%s was downloaded from %s, as its publish date"
+                .formatted(at, resolve.key(), version, remote.getId())));
+        return downloaded;
+    }
+
+    /// Whether a Maven metadata file lists the version.
+    private static boolean lists(Path metadata, Version version) {
+        try {
+            return Files.isRegularFile(metadata)
+                    && Files.readString(metadata, StandardCharsets.UTF_8)
+                            .contains("<version>" + version + "</version>");
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private static Option<Instant> modifiedAt(Path file) {
+        try {
+            return Files.isRegularFile(file)
+                    ? some(Files.getLastModifiedTime(file).toInstant())
+                    : none();
+        } catch (IOException e) {
+            return none();
+        }
+    }
+
+    private static final Pattern LAST_UPDATED = Pattern.compile("<lastUpdated>\\s*(\\d{14})\\s*</lastUpdated>");
+
+    private static final DateTimeFormatter LAST_UPDATED_FORMAT =
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC);
+
+    /// The `lastUpdated` time in a Maven metadata file, which Maven writes in UTC.
+    static Option<Instant> lastUpdated(Path metadata) {
+        try {
+            if (!Files.isRegularFile(metadata)) {
+                return none();
+            }
+            Matcher matcher = LAST_UPDATED.matcher(Files.readString(metadata, StandardCharsets.UTF_8));
+            return matcher.find() ? some(Instant.from(LAST_UPDATED_FORMAT.parse(matcher.group(1)))) : none();
+        } catch (IOException | DateTimeParseException e) {
+            return none();
+        }
     }
 
     static URI pomUri(RemoteRepository repository, Resolve resolve, Version version) {
