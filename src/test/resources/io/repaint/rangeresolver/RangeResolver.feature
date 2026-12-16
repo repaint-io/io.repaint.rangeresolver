@@ -31,15 +31,6 @@ Feature: Range Resolver
       """
     Then it should fail with "Duplicate import declaration found in cucumber"
 
-#  Scenario: Parse circular import declarations should fail
-#    Given the following script:
-#      """
-#      import com.talios:bill-of-materials:1.0.2;
-#      """
-#    And that "com.talios:bill-of-materials:1.0.2" was previously imported
-#    When resolving
-#    Then it should fail with "Circular imports detected for com.talios:bill-of-materials:1.0.2 in cucumber-import"
-
   Scenario: Parse resolution request
     Given the following script:
       """

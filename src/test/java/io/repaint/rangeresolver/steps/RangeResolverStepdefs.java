@@ -3,6 +3,7 @@ package io.repaint.rangeresolver.steps;
 import dev.zazr.collection.HashSet;
 import dev.zazr.collection.Vector;
 
+import io.cucumber.java.After;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
@@ -20,6 +21,7 @@ import io.repaint.rangeresolver.lang.RepositoryResolver;
 import io.repaint.rangeresolver.lang.RepositoryWriter;
 
 import org.bitbucket.cowwoc.diffmatchpatch.DiffMatchPatch;
+import org.codehaus.plexus.util.FileUtils;
 
 import java.io.File;
 import java.io.IOException;
@@ -45,8 +47,6 @@ public class RangeResolverStepdefs {
 
     private Exception rangeResolverException;
 
-    private Vector<String> previousImports;
-
     private Vector<String> infoMessages;
 
     private Vector<String> warnMessages;
@@ -67,18 +67,24 @@ public class RangeResolverStepdefs {
         System.out.printf("%s\n", message);
     }
 
+    private final File localRepository = resolveLocalRepository();
+
     private RepositoryResolver repositoryResolver = RepositoryResolver.createRepositoryResolver(
-            this::info, this::warn, resolveLocalRepository().getAbsolutePath(), "", "", true);
+            this::info, this::warn, localRepository.getAbsolutePath(), "", "", true);
 
     @Before
     public void beforeScenario() {
-        previousImports = Vector.empty();
         infoMessages = Vector.empty();
         warnMessages = Vector.empty();
         rangeResolver = null;
         resolutionResult = null;
         rangeResolverException = null;
         rangeResolverSource = "";
+    }
+
+    @After
+    public void deleteLocalRepository() throws IOException {
+        FileUtils.deleteDirectory(localRepository);
     }
 
     private void processResolutionScript(String script) {
@@ -216,11 +222,6 @@ public class RangeResolverStepdefs {
             }
         }
         throw new IllegalStateException("No resolved artifact for %s found.".formatted(artifact));
-    }
-
-    @Given("^that \"([^\"]*)\" was previously imported$")
-    public void thatWasPreviouslyImported(String imported) {
-        previousImports = previousImports.append(imported);
     }
 
     @Then("resolving")
