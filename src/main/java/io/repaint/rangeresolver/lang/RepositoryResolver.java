@@ -46,6 +46,7 @@ import org.eclipse.aether.version.Version;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
+import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -774,9 +775,8 @@ public final class RepositoryResolver {
                     "Unable to resolve " + artifact + " in either local or remote repositories.");
         }
 
-        try {
-            RangeResolver resolver =
-                    parseRangeResolver(i.gav(), Files.newBufferedReader(artifactPath), allowUnlocked, allowSnapshots);
+        try (Reader reader = Files.newBufferedReader(artifactPath)) {
+            RangeResolver resolver = parseRangeResolver(i.gav(), reader, allowUnlocked, allowSnapshots);
             return snapshotDependencies(resolver, warningLogger, i.snapshots());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
