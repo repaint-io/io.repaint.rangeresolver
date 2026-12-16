@@ -49,7 +49,7 @@ public class ExampleBuild extends DepsBasedProject {
 can't depend on one.
 
 `depOrElse` takes a fallback version as well. It uses the fallback only while `bld.deps` has no record for the
-artifact, and prints a warning when it does:
+artifact, and prints a warning when it falls back:
 
 ```java
 scope(compile).include(depOrElse("com.google.guava:guava", "33.4.0-jre"));
@@ -141,7 +141,7 @@ later in the same run, such as `download`, use them.
 | Option | Default | What it does |
 | --- | --- | --- |
 | `filterUsed(boolean)` | `true` | Keeps only the records for artifacts the project depends on, in any scope. |
-| `lockDeps(boolean)` | `false` | Moves every `resolved` record to `locked` after resolving. |
+| `lockDeps(boolean)` | `false`, but the `resolve-deps` command sets it to `true` | Moves every `resolved` record to `locked` after resolving. |
 | `cooldown(int)` | each repository's own `cooldown` | Overrides the [release cooldown](../../language/repositories/#release-cooldown) for every repository and request. `0` picks up a release the day it ships. |
 
 ### Adding a dependency
