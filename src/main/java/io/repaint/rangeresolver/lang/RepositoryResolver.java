@@ -110,7 +110,7 @@ public final class RepositoryResolver {
     private final String allowUnlocked;
     private final String allowSnapshots;
     private final boolean updateSnapshots;
-    private RepositorySystem repositorySystem;
+    private final RepositorySystem repositorySystem;
     private final RepositorySystemSession session;
     private final ReleaseCooldown releaseCooldown;
     private final Option<Duration> cooldownOverride;
@@ -136,7 +136,6 @@ public final class RepositoryResolver {
         this.allowUnlocked = allowUnlocked;
         this.allowSnapshots = allowSnapshots;
         this.updateSnapshots = updateSnapshots;
-        this.repositorySystem = repositorySystem;
     }
 
     /**
@@ -799,9 +798,7 @@ public final class RepositoryResolver {
             }
         });
 
-        importedRangeResolver =
-                importedRangeResolver.withResolves(snapshotResolves).withLocked(importedRangeResolver.locked());
-        return importedRangeResolver;
+        return importedRangeResolver.withResolves(snapshotResolves);
     }
 
     private static Predicate<String> matchesAny(Set<Pattern> patterns) {
