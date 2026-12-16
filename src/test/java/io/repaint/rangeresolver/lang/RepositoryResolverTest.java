@@ -302,6 +302,21 @@ public class RepositoryResolverTest {
     }
 
     @Test
+    public void dockerImagesMayComeFromARegistryWithAPort() throws Exception {
+        var script = """
+
+                resolve docker registry.example.com:5000/almalinux:8;
+
+                resolved registry.example.com:5000/almalinux@sha256:abc123;
+                """;
+        var rangeResolver = parseRangeResolver("test", Reader.of(script), "", "");
+
+        assertThat(rangeResolver.resolves().head().key()).isEqualTo("registry.example.com:5000/almalinux");
+        assertThat(rangeResolver.resolved().head().key()).isEqualTo("registry.example.com:5000/almalinux");
+        assertThat(rewrite(script)).isEqualTo(script);
+    }
+
+    @Test
     public void withheldPatternsReachTheImports() throws Exception {
         var rangeResolver = parseRangeResolver("test", Reader.of("""
                         import com.example:platform:1.0.0;

@@ -112,8 +112,9 @@ public abstract class AbstractResolve implements PropertyBased {
         }
     }
 
+    /// The image name without its tag. The tag follows the last colon, as a registry's port may come before it.
     private String stripDockerTagArtifact() {
-        return artifact().substring(0, artifact().indexOf(":"));
+        return artifact().substring(0, artifact().lastIndexOf(":"));
     }
 
     /// Collects resolution requests into a map keyed by [#key()].

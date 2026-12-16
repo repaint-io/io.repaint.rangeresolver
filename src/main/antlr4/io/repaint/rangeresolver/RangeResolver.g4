@@ -36,7 +36,8 @@ artifact: group COLON artifactId;
 rangedArtifact: group COLON artifactId COLON range;
 resolvedArtifact: (resolvedMavenArtifact | resolvedDockerImage);
 resolvedMavenArtifact: group COLON artifactId COLON version;
-resolvedDockerImage: artifactId AT digest;
+// The second part is the rest of an image name whose registry has a port, as in `dockerImageName`.
+resolvedDockerImage: artifactId (COLON identifier)? AT digest;
 digest: digestAlgorithm COLON digestValue;
 digestAlgorithm: identifier;
 digestValue: identifier;

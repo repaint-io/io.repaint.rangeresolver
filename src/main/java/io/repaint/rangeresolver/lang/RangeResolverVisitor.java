@@ -255,7 +255,12 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
         var mavenArtifact = artifactContext.resolvedMavenArtifact();
 
         if (dockerImage != null) {
-            var artifactId = dockerImage.artifactId().getText();
+            var artifactId = dockerImage.identifier() == null
+                    ? dockerImage.artifactId().getText()
+                    : "%s:%s"
+                            .formatted(
+                                    dockerImage.artifactId().getText(),
+                                    dockerImage.identifier().getText());
             var version = dockerImage.digest().getText();
 
             return new ArtifactInfo(ArtifactType.DOCKER, DOCKER_GROUP, artifactId, version);

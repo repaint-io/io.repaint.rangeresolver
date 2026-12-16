@@ -23,7 +23,7 @@ resolved almalinux@sha256:3f9b9fdb5957745afcc9269e82c8c43e3140ab8802172967927070
 ```
 
 The digest is published as the property `<image>.version`, here `almalinux.version`. The image name is used without
-its tag.
+its tag, but with any registry and port.
 
 Images from a private registry include the registry, and optionally its port:
 
