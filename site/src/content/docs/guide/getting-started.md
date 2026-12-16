@@ -9,7 +9,8 @@ This walk-through builds a small `pom.deps` file from scratch and shows how it c
 
 Maven Central is built in as the repository `central`, so a script needs no `repository` statement to use
 it. Requests without a `via` clause search it, and `via central` searches only it. Its id is `central` too, so
-`<server>` and `<mirror>` entries in `settings.xml` with `<id>central</id>` apply to it.
+`settings.xml` entries such as a `<server>` with `<id>central</id>` or a `<mirror>` with
+`<mirrorOf>central</mirrorOf>` apply to it.
 
 Declare your other repositories with `repository` statements. See [Repositories](../../language/repositories/).
 
