@@ -41,7 +41,8 @@ Add the plugin to the top-level `pom.xml`. Two goals belong in the normal build:
 </build>
 ```
 
-The other goals change files, so you run them by hand when you want to update dependencies.
+The other goals aren't part of the normal build. Most change files, so you run them by hand when you want to update
+dependencies. [`verify`](#verify) only checks, so you can run it by hand or bind it in an execution of its own.
 
 ## Where `pom.deps` lives
 
@@ -200,7 +201,7 @@ or `<plugins>` versions. Write those versions literally, or declare a POM proper
 ## Verify
 
 `verify` compares each module's dependencies and dependency management with the `resolved` and `locked` records.
-For every undeclared dependency it logs an error and prints a line you can paste into `pom.deps`:
+For every undeclared dependency it logs an error, then a warning with the lines to paste into `pom.deps`:
 
 ```text
 [WARNING] Add the following script to the file /work/project/pom.deps:
@@ -227,6 +228,15 @@ Both are user properties, so you can set them in `<properties>` or on the comman
 With `commitChanges` set, the goals that edit files commit their changes through the project's `<scm>` connection,
 and `pushChanges` also pushes them. Commits happen **only during a release**, that is, when a `release.properties`
 file is present, as it is while `maven-release-plugin` runs. This lets a release lock the versions it was built with.
+
+Neither has a user property, so `-D` can't set them. Set them in the plugin's configuration:
+
+```xml
+<configuration>
+  <commitChanges>true</commitChanges>
+  <pushChanges>true</pushChanges>
+</configuration>
+```
 
 ## Patches
 
