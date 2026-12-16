@@ -1,3 +1,4 @@
+# Scenarios tagged @online need Maven Central or Docker Hub. Skip them with -Dcucumber.filter.tags='not @online'.
 Feature: Range Resolver
 #  Background:
 #    Given the following base script:
@@ -167,6 +168,7 @@ Feature: Range Resolver
     When resolving
     Then it should fail with a message containing "Repository https://repo1.maven.org/maven2 is redundant: Maven Central is always available as 'central'."
 
+  @online
   Scenario: Resolution via central uses the built-in Maven Central
     Given the following script:
       """
@@ -193,6 +195,7 @@ Feature: Range Resolver
       """
     Then it should succeed
 
+  @online
   Scenario: Resolve resolved artifact with Aether
     Given the following script:
       """
@@ -201,6 +204,7 @@ Feature: Range Resolver
     When resolving
     Then it should succeed
 
+  @online
   Scenario: Resolution filtering should default to preventing SNAPSHOTS selection from Aether
     Given the following script:
       """
@@ -209,6 +213,7 @@ Feature: Range Resolver
     When resolving
     Then the resolution of "com.fasterxml.jackson.core:jackson-annotations" should be "3.0-rc5"
 
+  @online
   Scenario: Resolution filtering should limit range selection from Aether
     Given the following script:
       """
@@ -217,6 +222,7 @@ Feature: Range Resolver
     When resolving
     Then the resolution of "com.fasterxml.jackson.core:jackson-annotations" should be "2.23"
 
+  @online
   Scenario: Resolution filtering should allow for explicit SNAPSHOT selection from Aether
     Given the following script:
       """
@@ -225,6 +231,7 @@ Feature: Range Resolver
     When resolving
     Then the resolution of "com.fasterxml.jackson.core:jackson-annotations" should be "3.0-rc5"
 
+  @online
   Scenario: Resolution allows for a single explicit version from Aether
     Given the following script:
       """
@@ -233,6 +240,7 @@ Feature: Range Resolver
     When resolving
     Then the resolution of "com.fasterxml.jackson.core:jackson-annotations" should be "2.8.0"
 
+  @online
   Scenario Outline: Overrides are kept whether they resolve higher, equal or lower than the locked version
     Given the following script:
       """
@@ -250,6 +258,7 @@ Feature: Range Resolver
 
   # A ten year cooldown holds back every release since 2016, as a repository cooldown holds back a release an earlier
   # run picked up with the cooldown turned off.
+  @online
   Scenario: A cooldown never moves a resolution back to an older version
     Given the following script:
       """
@@ -260,6 +269,7 @@ Feature: Range Resolver
     When resolving
     Then the resolution of "com.fasterxml.jackson.core:jackson-annotations" should be "2.23"
 
+  @online
   Scenario: A cooldown never moves a deprecation back to an older version
     Given the following script:
       """
@@ -270,6 +280,7 @@ Feature: Range Resolver
     Then it should succeed
     And the deprecated dependency "com.fasterxml.jackson.core:jackson-annotations" should be "2.23"
 
+  @online
   Scenario: A resolution moves back to an older version when its range no longer accepts the recorded one
     Given the following script:
       """
@@ -296,7 +307,7 @@ Feature: Range Resolver
     And the deprecated dependency "joda-time:joda-time" should be "2.15.1"
     And the locked dependency "com.fasterxml.jackson.core:jackson-core" should be "2.23.0"
 
-  @docker
+  @docker @online
   Scenario: Resolution of docker images should work
     Given the following script:
       """
