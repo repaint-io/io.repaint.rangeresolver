@@ -57,6 +57,20 @@ scope(compile).include(depOrElse("com.google.guava:guava", "33.4.0-jre"));
 
 A `blacklisted` artifact still fails, fallback or not.
 
+## Properties
+
+When a build class registers the [build commands](#build-commands), a property is set for each `resolved`, `locked` and
+`deprecated` record, named `<artifactId>.version` or by its [alias](../../language/aliases/). Read it with bld's
+`property`, or as a system property:
+
+```java
+var guavaVersion = property("guava.version");
+```
+
+A property you set yourself, such as with `-D` or in `local.properties`, is kept. If two artifacts would set the same
+property, the first by `group:artifact` is used, with a warning to add an alias. `resolve-deps` updates the properties
+for the commands that run after it.
+
 ## Build commands
 
 The extension provides its commands through base classes. Extend `DepsBasedProject` instead of `Project`, or

@@ -176,6 +176,10 @@ anywhere. Keep specific artifacts with `retainUnusedDependencies`. That is usefu
   [alias](../../language/aliases/);
 - each module in the reactor, under `<artifactId>.version`, set to the module's own version.
 
+The goal fails if an artifact in `pom.deps` and a different module of the build would set the same property, such as
+when they share an artifact id. Give the artifact an [alias](../../language/aliases/) to tell them apart. If `pom.deps`
+records the module itself, the module's own version is used.
+
 The properties are set in the `initialize` phase, so later plugins and resource filtering can use them:
 
 ```properties title="src/main/resources/versions.properties"
