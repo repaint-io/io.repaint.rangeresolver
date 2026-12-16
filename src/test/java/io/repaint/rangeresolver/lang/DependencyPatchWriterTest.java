@@ -166,15 +166,15 @@ public class DependencyPatchWriterTest {
     @Test
     public void patchesApplyInOrderWithGitAm(@TempDir Path repo) throws Exception {
         assumeTrue(git(repo, "init", "-q") == 0, "git is not available");
-        git(repo, "config", "user.email", "test@example.com");
-        git(repo, "config", "user.name", "Test");
-        git(repo, "config", "commit.gpgsign", "false");
+        assertThat(git(repo, "config", "user.email", "test@example.com")).isZero();
+        assertThat(git(repo, "config", "user.name", "Test")).isZero();
+        assertThat(git(repo, "config", "commit.gpgsign", "false")).isZero();
 
         Path depsFile = repo.resolve("module/pom.deps");
         Files.createDirectories(depsFile.getParent());
         var original = ORIGINAL.replace("\n\n", "\n\n\n");
         Files.writeString(depsFile, original, UTF_8);
-        git(repo, "add", ".");
+        assertThat(git(repo, "add", ".")).isZero();
         assertThat(git(repo, "commit", "-q", "-m", "initial")).isZero();
 
         Path patchDirectory = repo.resolve("module/target/deps-patches");
@@ -231,7 +231,7 @@ public class DependencyPatchWriterTest {
     private static String output(Path repo, String... args) throws IOException, InterruptedException {
         Process process = start(repo, args);
         String out = new String(process.getInputStream().readAllBytes(), UTF_8);
-        process.waitFor();
+        assertThat(process.waitFor()).as(out).isZero();
         return out;
     }
 

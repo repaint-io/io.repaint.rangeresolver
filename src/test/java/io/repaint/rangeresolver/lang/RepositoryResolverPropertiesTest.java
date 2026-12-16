@@ -199,13 +199,14 @@ public class RepositoryResolverPropertiesTest {
     }
 
     @Test
-    public void unlockingNothingOnlySortsTheLockedArtifacts() {
-        Check.check(
-                MODELS,
-                model -> assertThat(
-                        unlockDependencies(model, TreeSet.empty(Comparator.comparing(Pattern::toString)))
-                                .locked(),
-                        equalTo(RepositoryResolver.sortResolvedThings(model.locked()))));
+    public void unlockingNothingOnlySortsTheArtifacts() {
+        Check.check(MODELS, model -> {
+            RangeResolver unlocked = unlockDependencies(model, TreeSet.empty(Comparator.comparing(Pattern::toString)));
+
+            return assertThat(unlocked.locked(), equalTo(RepositoryResolver.sortResolvedThings(model.locked())))
+                    .and(assertThat(
+                            unlocked.resolved(), equalTo(RepositoryResolver.sortResolvedThings(model.resolved()))));
+        });
     }
 
     // snapshotDependencies
