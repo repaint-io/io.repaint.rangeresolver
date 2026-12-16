@@ -59,7 +59,7 @@ public final class RepositoryWriter {
                 }
             }
 
-            if (!rangeResolver.allows().isEmpty()) {
+            if (rangeResolver.allows().exists(Allow::persistent)) {
                 pw.println();
 
                 for (Allow allow : rangeResolver.allows()) {
@@ -71,7 +71,7 @@ public final class RepositoryWriter {
                 }
             }
 
-            if (!rangeResolver.withheld().isEmpty()) {
+            if (rangeResolver.withheld().exists(Allow::persistent)) {
                 pw.println();
 
                 for (Allow allow : rangeResolver.withheld()) {

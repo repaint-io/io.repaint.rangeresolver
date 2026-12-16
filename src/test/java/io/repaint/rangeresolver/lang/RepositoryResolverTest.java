@@ -324,6 +324,18 @@ public class RepositoryResolverTest {
     }
 
     @Test
+    public void rulesFromTheCommandLineLeaveNoTrace() throws Exception {
+        var script = """
+
+                resolve highest com.example:widgets:[1.0,2.0);
+                """;
+        var written = new StringWriter();
+        RepositoryWriter.writeRangeResolveSource(parseRangeResolver("test", Reader.of(script), ".*", ".*"), written);
+
+        assertThat(written.toString()).isEqualTo(script);
+    }
+
+    @Test
     public void withheldPatternsReachTheImports() throws Exception {
         var rangeResolver = parseRangeResolver("test", Reader.of("""
                         import com.example:platform:1.0.0;
