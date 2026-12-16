@@ -314,6 +314,13 @@ public class RepositoryResolverTest {
     }
 
     @Test
+    public void dockerRequestsRecordTheirScript() throws Exception {
+        var rangeResolver = parseRangeResolver("test", Reader.of("resolve docker almalinux:8;"), "", "");
+
+        assertThat(rangeResolver.resolves().head().sourceReference()).isEqualTo("test");
+    }
+
+    @Test
     public void duplicateDeclarationsAreRejected() {
         assertThatThrownBy(() -> rewrite("""
                         // once

@@ -360,7 +360,7 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
                 range,
                 ResolveType.DOCKER,
                 ALLOW_SNAPSHOTS,
-                "",
+                sourceReference,
                 DOCKER_GROUP);
     }
 
