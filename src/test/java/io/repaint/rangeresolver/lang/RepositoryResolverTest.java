@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import java.io.Reader;
 import java.io.StringWriter;
 import java.time.Duration;
+import java.util.regex.Pattern;
 
 import static dev.zazr.control.Option.none;
 import static dev.zazr.control.Option.some;
@@ -297,6 +298,18 @@ public class RepositoryResolverTest {
         RepositoryWriter.writeRangeResolveSource(rangeResolver, written);
 
         assertThat(written.toString()).isEqualTo(script);
+    }
+
+    @Test
+    public void withheldPatternsReachTheImports() throws Exception {
+        var rangeResolver = parseRangeResolver("test", Reader.of("""
+                        import com.example:platform:1.0.0;
+                        withhold /^com.example:widgets$/;
+                        """), "", "");
+
+        assertThat(rangeResolver.imports().head().withheld())
+                .extracting(Pattern::pattern)
+                .containsExactly("^com.example:widgets$");
     }
 
     @Test

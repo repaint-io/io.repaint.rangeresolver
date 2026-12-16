@@ -302,9 +302,7 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
         Set<Pattern> snapshots = allows.filter(allow -> allow.allowable() == SNAPSHOTS)
                 .foldLeft(emptyPatterns, (patterns, allow) -> patterns.add(allow.pattern()));
 
-        Set<Pattern> withheld = withhelds
-                .filter(allow -> allow.allowable() == Allowable.UNLOCKED)
-                .foldLeft(emptyPatterns, (patterns, allow) -> patterns.add(allow.pattern()));
+        Set<Pattern> withheld = withhelds.foldLeft(emptyPatterns, (patterns, allow) -> patterns.add(allow.pattern()));
 
         return importContext -> {
             var artifact = liftArtifact(importContext.resolvedArtifact());
