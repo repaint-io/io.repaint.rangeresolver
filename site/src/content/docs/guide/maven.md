@@ -180,6 +180,9 @@ The goal fails if an artifact in `pom.deps` and a different module of the build 
 when they share an artifact id. Give the artifact an [alias](../../language/aliases/) to tell them apart. If `pom.deps`
 records the module itself, the module's own version is used.
 
+If two artifacts in `pom.deps` would set the same property, the first by `group:artifact` is used, with a warning to add
+an alias.
+
 The properties are set in the `initialize` phase, so later plugins and resource filtering can use them:
 
 ```properties title="src/main/resources/versions.properties"

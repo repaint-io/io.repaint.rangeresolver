@@ -34,6 +34,9 @@ From the imported scripts:
 So, by default, an import means "use exactly what that project locked". Importing the same coordinates twice is an
 error.
 
+If two imports record different versions of the same artifact, the newest is used, and a warning names each import and
+its version. A request in your own script replaces any imported request for the same artifact.
+
 An import version ending in `-SNAPSHOT` is fetched with snapshots allowed.
 
 ## `allow unlocked`

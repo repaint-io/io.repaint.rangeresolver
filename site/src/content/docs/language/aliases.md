@@ -16,7 +16,9 @@ By default, a resolved version is published as the property `<artifactId>.versio
 | `com.github.spullara.mustache.java:compiler` | `compiler.version` |
 
 Short artifact ids like `value` and `compiler` make poor property names, and two artifacts from different groups can
-share an id. An `alias` sets the name instead:
+share an id. The Maven plugin and the bld extension then set the property to the version of the first by
+`group:artifact`, with a warning. The Maven plugin fails if the other artifact is a module of the build. An `alias` sets
+the name instead:
 
 ```rangeresolver
 resolve highest org.immutables:value:[2.10.0,3.0.0);
