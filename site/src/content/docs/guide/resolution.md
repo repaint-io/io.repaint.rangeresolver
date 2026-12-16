@@ -25,8 +25,8 @@ The resolver builds the set of requests to resolve:
   statement in this script.
 - **Imported requests you are allowed to move**: a `resolve` from an imported script is included only if its
   `group:artifact` key:
-  - matches an `allow` pattern and no `withhold` pattern, or
-  - is the subject of a local `override`.
+  - matches an `allow` pattern and no `withhold` pattern, and
+  - has no request of its own in this script, as a local request replaces the imported one.
 
 Imported requests whose keys match an `allow snapshots` pattern switch to the `snapshot` bound.
 
@@ -77,5 +77,6 @@ Parsing fails with an `IllegalStateException` if:
 
 Resolution fails if an imported request is resolved locally and is also deprecated or blacklisted locally.
 
-If several sources resolve the same artifact, the resolver logs a `Duplicate resolution of …` warning that lists
-them.
+If several imports record different versions of the same artifact, the newest is the baseline. The resolver logs a
+`Duplicate resolution of …` warning that lists each import and its version. If they record the same version, a
+`blacklisted` record is kept over a `deprecated` one, and either over the rest.

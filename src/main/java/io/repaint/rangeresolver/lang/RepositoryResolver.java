@@ -52,12 +52,15 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collector;
 import java.util.stream.Collectors;
 
 import static com.google.common.base.Strings.emptyToNull;
@@ -292,8 +295,9 @@ public final class RepositoryResolver {
         List<RangeResolver> importedResolvers =
                 parseImports(rangeResolver, sourceReference, session, repositories, cooldowns);
 
+        warnAboutImportConflicts(rangeResolver.imports(), importedResolvers);
         Map<String, Resolved> importedArtifacts =
-                importedResolvers.flatMap(this::streamResolvedArtifacts).collect(Resolved.collectByKey);
+                importedResolvers.flatMap(this::streamResolvedArtifacts).collect(newestByKey());
 
         List<Resolve> dockerResolves = ResolveType.DOCKER.from(rangeResolver);
         List<Resolve> resolvedResolves = ResolveType.RESOLVE.from(rangeResolver);
@@ -313,10 +317,14 @@ public final class RepositoryResolver {
 
         checkForDuplicateResolutions(imported, resolvesFromLocal, blacklistsFromLocal, deprecatesFromLocal);
 
-        Predicate<Resolve> isUpdatedAllowed = matchesAllowOrOverride(rangeResolver);
+        Predicate<Resolve> isUpdatedAllowed = matchesAllow(rangeResolver);
 
         infoLogger.accept("Resolving metadata for " + resolverReference);
-        List<Resolve> toResolve = imported.filter(isUpdatedAllowed).appendAll(rangeResolver.resolves());
+        // A local request replaces any imported ones for the same artifact.
+        Set<String> localKeys = rangeResolver.resolves().map(Resolve::key).toSet();
+        List<Resolve> importedToResolve =
+                imported.filter(isUpdatedAllowed).filter(resolve -> !localKeys.contains(resolve.key()));
+        List<Resolve> toResolve = importedToResolve.appendAll(rangeResolver.resolves());
 
         unknownGroupings(rangeResolver, toResolve).forEach(warningLogger);
 
@@ -358,11 +366,17 @@ public final class RepositoryResolver {
         Predicate<Resolve> isResolvable =
                 isUpdatedAllowed.and(isUpdatedVersion).or(isLocallyDeclared).or(isLocallyDeclaredDocker);
 
-        Map<String, Resolved> resolvedThings = toResolve
-                .filter(isResolvable)
-                .filter(r -> !deprecatedKeysFromLocal.contains(r.key()))
-                .collect(resolveArtifact)
-                .collect(Resolved.collectByKey);
+        Predicate<Resolve> isToBeResolved = isResolvable.and(r -> !deprecatedKeysFromLocal.contains(r.key()));
+        Map<String, Resolved> resolvedThings = mergeMaps(
+                importedToResolve
+                        .filter(isToBeResolved)
+                        .collect(resolveArtifact)
+                        .collect(newestByKey()),
+                rangeResolver
+                        .resolves()
+                        .filter(isToBeResolved)
+                        .collect(resolveArtifact)
+                        .collect(Resolved.collectByKey));
 
         Map<String, Resolved> importedBlacklists = filterImported(importedArtifacts, BLACKLISTED);
 
@@ -385,12 +399,7 @@ public final class RepositoryResolver {
         List<Resolved> sortedUniqueDeprecated = sortResolvedThings(deprecatedThings.values());
         List<Resolved> sortedUniqueBlacklisted = sortResolvedThings(blacklistedThings.values());
         List<Resolved> sortedUniqueLocked = resolveSortedUniqueLocked(
-                importedArtifacts,
-                lockedFromLocal,
-                resolvedThings,
-                blacklistedThings,
-                deprecatedThings,
-                sortedUniqueResolved);
+                importedArtifacts, lockedFromLocal, resolvedThings, blacklistedThings, deprecatedThings);
 
         return ResolutionResult.of(
                 rangeResolver.aliases(),
@@ -571,8 +580,7 @@ public final class RepositoryResolver {
             Map<String, Resolved> lockedFromLocal,
             Map<String, Resolved> resolvedThings,
             Map<String, Resolved> blacklistedThings,
-            Map<String, Resolved> deprecatedThings,
-            List<Resolved> sortedUniqueResolved) {
+            Map<String, Resolved> deprecatedThings) {
         Map<String, Resolved> localArtifacts = new HashMap<>(importedArtifacts);
         for (Resolved localResolved : lockedFromLocal.values()) {
             Resolved importedResolved = localArtifacts.get(localResolved.key());
@@ -581,14 +589,11 @@ public final class RepositoryResolver {
             }
         }
 
-        List<Resolved> sortedUniqueLocked = sortResolvedThings(localArtifacts.values().stream()
+        return sortResolvedThings(localArtifacts.values().stream()
                 .filter(r -> !blacklistedThings.containsKey(r.key()))
                 .filter(r -> !deprecatedThings.containsKey(r.key()))
                 .filter(r -> !resolvedThings.containsKey(r.key()))
                 .collect(toList()));
-
-        warnAboutResolutionConflicts(sortedUniqueResolved);
-        return sortedUniqueLocked;
     }
 
     private Predicate<Resolve> isLocallyDeclared(
@@ -621,15 +626,11 @@ public final class RepositoryResolver {
         }
     }
 
-    private Predicate<Resolve> matchesAllowOrOverride(RangeResolver rangeResolver) {
+    private Predicate<Resolve> matchesAllow(RangeResolver rangeResolver) {
         Predicate<String> predicate = matchesAny(allowPatterns(rangeResolver))
                 .and(matchesAny(withheldPatterns(rangeResolver)).negate());
 
-        List<String> overrideKeys = rangeResolver
-                .resolves()
-                .filter(res -> res.resolveType() == ResolveType.OVERRIDE)
-                .map(Resolve::key);
-        return resolve -> overrideKeys.contains(resolve.key()) || predicate.test(resolve.key());
+        return resolve -> predicate.test(resolve.key());
     }
 
     private List<RangeResolver> parseImports(
@@ -666,22 +667,45 @@ public final class RepositoryResolver {
         return List.ofAll(repositorySystem.newResolutionRepositories(session, declared.asJava()));
     }
 
-    /**
-     * Group a list of resolved artifacts by their groupId:artifactId, warn if multiple entries are found.
-     *
-     * @param resolved A list of {@link Resolved} items.
-     */
-    private void warnAboutResolutionConflicts(List<Resolved> resolved) {
-        Map<String, java.util.List<Resolved>> conflicting = resolved.collect(Collectors.groupingBy(Resolved::key));
-        for (Map.Entry<String, java.util.List<Resolved>> entry : conflicting.entrySet()) {
-            if (entry.getValue().size() > 1) {
-                String resolutionGavs = entry.getValue().stream()
-                        .map(r -> r.resolvedFrom().getOrElse(""))
-                        .collect(Collectors.joining(", "));
-                warningLogger.accept(
-                        "Duplicate resolution of %s found in: %s".formatted(entry.getKey(), resolutionGavs));
+    /// Collects artifacts into a map keyed by artifact, keeping the newest version of each. Between records of the same
+    /// version, a blacklisting is kept over a deprecation, and either over a plain record.
+    private static Collector<Resolved, ?, Map<String, Resolved>> newestByKey() {
+        return Collectors.toMap(Resolved::key, Function.identity(), (first, second) -> {
+            if (isNewerVersion(first, second)) {
+                return first;
             }
-        }
+            return isNewerVersion(second, first) || severity(second) > severity(first) ? second : first;
+        });
+    }
+
+    private static int severity(Resolved resolved) {
+        return switch (resolved.resolutionType()) {
+            case BLACKLISTED -> 2;
+            case DEPRECATED -> 1;
+            default -> 0;
+        };
+    }
+
+    /// Warns of artifacts that imports record at different versions, naming the version each import has.
+    ///
+    /// @param imports the script's imports.
+    /// @param importedResolvers the script of each import, in the same order.
+    private void warnAboutImportConflicts(List<Import> imports, List<RangeResolver> importedResolvers) {
+        var versions = new TreeMap<String, Map<String, String>>();
+        imports.zip(importedResolvers)
+                .forEach(imported -> streamResolvedArtifacts(imported._2())
+                        .collect(newestByKey())
+                        .forEach((key, resolved) -> versions.computeIfAbsent(key, _ -> new LinkedHashMap<>())
+                                .put(imported._1().gav(), resolved.version())));
+
+        versions.forEach((key, versionByImport) -> {
+            if (versionByImport.values().stream().distinct().count() > 1) {
+                var sources = versionByImport.entrySet().stream()
+                        .map(entry -> "%s (%s)".formatted(entry.getKey(), entry.getValue()))
+                        .collect(Collectors.joining(", "));
+                warningLogger.accept("Duplicate resolution of %s found in: %s".formatted(key, sources));
+            }
+        });
     }
 
     /**
@@ -1052,7 +1076,7 @@ public final class RepositoryResolver {
      * @return a warning for each unknown grouping, naming the requests that use it.
      */
     static List<String> unknownGroupings(RangeResolver rangeResolver, List<Resolve> resolves) {
-        var unknown = new java.util.TreeMap<String, java.util.Set<String>>();
+        var unknown = new TreeMap<String, java.util.Set<String>>();
         for (var resolve : resolves) {
             var grouping = resolve.grouping();
             if (resolve.resolveType() != ResolveType.DOCKER
