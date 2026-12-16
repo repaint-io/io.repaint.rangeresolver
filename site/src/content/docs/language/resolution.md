@@ -96,8 +96,8 @@ Each resolved version is published as the property `<artifactId>.version`. For e
 
 - It re-resolves an **imported** request even when no `allow unlocked` pattern matches it, or a `withhold` pattern
   does.
-- The version it picks only has to be newer than your own locked version, not the import's baseline. A local
-  `locked` record for the artifact isn't carried forward unchanged.
+- The version it picks is always used, even when it is older than the import's baseline or your own locked version.
+  A local `locked` record for the artifact isn't carried forward.
 
 Use it when a project must diverge from a bill of materials it imports:
 

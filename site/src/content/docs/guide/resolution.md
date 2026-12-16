@@ -36,8 +36,9 @@ For each request the resolver:
 
 1. Asks the repositories in the request's grouping (`via name`, or the unnamed default repositories) for every
    version inside the range.
-2. Removes versions that **fully match** the filter pattern. Matching ignores case. With no `filtering` clause the
-   filter is `^.*-SNAPSHOT$`, except for the `snapshot` bound, which filters nothing.
+2. Removes versions that **fully match** the filter pattern. A `filtering` pattern ignores case. With no `filtering`
+   clause the filter is `^.*-SNAPSHOT$`, which is case-sensitive, except for the `snapshot` bound, which filters
+   nothing.
 3. Takes the lowest remaining version for `lowest`, or the highest for `highest` and `snapshot`.
 
 If no version survives, the resolver logs a warning naming the range, the repositories and the source script, and
@@ -50,8 +51,9 @@ A picked version is kept only if it is **strictly newer**, by Maven version orde
 - the baseline version from any import, and
 - any `locked`, `deprecated` or `blacklisted` record for the same artifact in the local script.
 
-Local `resolve` and `override` requests skip the import comparison, but not the local one. As a result, a locked
-version never goes backwards. To downgrade, delete the `locked` line and resolve again.
+Local `resolve` requests skip the import comparison, but not the local one. As a result, a `resolve` never moves a
+locked version backwards. To downgrade, delete the `locked` line and resolve again, or use an `override`, which skips
+both comparisons.
 
 `deprecate` and `blacklist` requests always produce a record. They describe a range of versions you want flagged,
 not a version to use.
