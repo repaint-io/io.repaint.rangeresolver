@@ -10,6 +10,7 @@ import io.repaint.rangeresolver.api.Resolve;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.io.Reader;
 import java.io.StringWriter;
 import java.time.Duration;
@@ -310,6 +311,36 @@ public class RepositoryResolverTest {
         assertThat(rangeResolver.imports().head().withheld())
                 .extracting(Pattern::pattern)
                 .containsExactly("^com.example:widgets$");
+    }
+
+    @Test
+    public void duplicateDeclarationsAreRejected() {
+        assertThatThrownBy(() -> rewrite("""
+                        // once
+                        import com.example:platform:1.0.0;
+                        // twice
+                        import com.example:platform:1.0.0;
+                        """))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Duplicate import declaration found in test");
+        assertThatThrownBy(() -> rewrite("""
+                        alias com.example:widgets as one;
+                        alias com.example:widgets as two;
+                        """))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Duplicate alias declaration for com.example:widgets found in test");
+        assertThatThrownBy(() -> rewrite("""
+                        resolve highest com.example:widgets:[1.0,2.0);
+                        resolve lowest com.example:widgets:[1.0,3.0);
+                        """))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Duplicate resolve declaration for com.example:widgets found in test");
+    }
+
+    private static String rewrite(String script) throws IOException {
+        var written = new StringWriter();
+        RepositoryWriter.writeRangeResolveSource(parseRangeResolver("test", Reader.of(script), "", ""), written);
+        return written.toString();
     }
 
     @Test

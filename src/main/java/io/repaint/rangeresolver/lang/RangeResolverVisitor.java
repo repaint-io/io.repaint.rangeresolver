@@ -119,12 +119,11 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
         Multimap<String, Repository> repositoryMap = Multimaps.index(repositories, Repository::grouping);
         var repositoryCooldowns = resolveRepositoryCooldowns(repositoryMap, ctx.repositoryCooldown());
 
-        if (hasDuplicates(imports)) {
+        if (!duplicates(imports.map(Import::gav)).isEmpty()) {
             throw new IllegalStateException("Duplicate import declaration found in " + sourceReference);
         }
-        if (hasDuplicates(aliases)) {
-            throw new IllegalStateException("Duplicate alias declaration found in " + sourceReference);
-        }
+        rejectDuplicates("alias", aliases.map(Alias::key));
+        rejectDuplicates("resolve", resolves.map(Resolve::key));
 
         Collector<PropertyBased, ?, Map<String, String>> collector =
                 Collectors.toMap(PropertyBased::key, PropertyBased::propertyName);
@@ -166,8 +165,17 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
         return Allow.of(comments(rep.comment()), SNAPSHOTS, pattern, true);
     }
 
-    private boolean hasDuplicates(List<?> list) {
-        return list.size() != list.toSet().size();
+    private void rejectDuplicates(String statement, List<String> keys) {
+        var duplicates = duplicates(keys);
+        if (!duplicates.isEmpty()) {
+            throw new IllegalStateException("Duplicate %s declaration for %s found in %s"
+                    .formatted(statement, duplicates.mkString(", "), sourceReference));
+        }
+    }
+
+    private static List<String> duplicates(List<String> keys) {
+        var seen = new java.util.HashSet<String>();
+        return keys.filter(key -> !seen.add(key)).distinct();
     }
 
     private Repository resolveRepository(RangeResolverParser.RepositoryContext rep) {

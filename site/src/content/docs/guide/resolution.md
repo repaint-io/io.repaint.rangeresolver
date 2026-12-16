@@ -73,7 +73,7 @@ override's result, or failing that the import's baseline, takes its place.
 Parsing fails with an `IllegalStateException` if:
 
 - the same `import` appears twice, or
-- the same artifact has two `alias` statements.
+- the same artifact has two `alias` statements or two `resolve` statements.
 
 Resolution fails if an imported request is resolved locally and is also deprecated or blacklisted locally.
 
