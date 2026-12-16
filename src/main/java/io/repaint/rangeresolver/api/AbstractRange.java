@@ -69,7 +69,8 @@ public abstract class AbstractRange {
     ///
     /// @return `[version]` for a single version, otherwise the full range such as `[1.0,2.0)`.
     public String asVersionRange() {
-        if (lower().equals(upper())) {
+        boolean exclusive = lowerChar().equals("(") || upperChar().equals(")");
+        if (lower().equals(upper()) && !lower().isEmpty() && !exclusive) {
             return "[%s]".formatted(lower());
         } else {
             return "%s%s,%s%s".formatted(lowerChar(), lower(), upper(), upperChar());

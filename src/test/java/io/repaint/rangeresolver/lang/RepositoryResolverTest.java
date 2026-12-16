@@ -302,6 +302,13 @@ public class RepositoryResolverTest {
     }
 
     @Test
+    public void rangesWithEqualOrNoBoundsKeepTheirBrackets() throws Exception {
+        assertThat(rewrite("resolve highest com.example:widgets:(,);")).contains("widgets:(,);");
+        assertThat(rewrite("resolve highest com.example:widgets:(1.0,1.0);")).contains("widgets:(1.0,1.0);");
+        assertThat(rewrite("resolve highest com.example:widgets:[1.0,1.0];")).contains("widgets:[1.0];");
+    }
+
+    @Test
     public void dockerImagesMayComeFromARegistryWithAPort() throws Exception {
         var script = """
 
