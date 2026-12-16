@@ -25,12 +25,15 @@ import io.repaint.rangeresolver.api.ResolveType;
 import io.repaint.rangeresolver.api.Resolved;
 import io.repaint.rangeresolver.api.ResolvedType;
 
+import org.antlr.v4.runtime.tree.TerminalNode;
+
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -155,13 +158,13 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
     }
 
     private Allow resolveAllow(RangeResolverParser.AllowContext rep) {
-        Pattern pattern = compileRegexLiteral(rep.REGEX_VALUE().getText());
+        Pattern pattern = compileRegexLiteral(rep.REGEX_VALUE());
         Allowable allowable = Allowable.valueOf(rep.ALLOWABLE().getText().toUpperCase(Locale.ROOT));
         return Allow.of(comments(rep.comment()), allowable, pattern, true);
     }
 
     private Allow resolveWithheld(RangeResolverParser.WithholdContext rep) {
-        Pattern pattern = compileRegexLiteral(rep.REGEX_VALUE().getText());
+        Pattern pattern = compileRegexLiteral(rep.REGEX_VALUE());
         return Allow.of(comments(rep.comment()), SNAPSHOTS, pattern, true);
     }
 
@@ -396,13 +399,24 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
         if (filtering == null) {
             filteringRegex = bound == Bound.SNAPSHOT ? ALLOW_SNAPSHOTS : FILTER_SNAPSHOTS;
         } else {
-            filteringRegex = compileRegexLiteral(filtering.filter().getText());
+            filteringRegex = compileRegexLiteral(filtering.filter().REGEX_VALUE());
         }
         return filteringRegex;
     }
 
-    private Pattern compileRegexLiteral(String regex) {
-        return Pattern.compile(regex.substring(1, regex.length() - 1), CASE_INSENSITIVE);
+    /// Compiles a slash-delimited regular expression.
+    ///
+    /// @throws IllegalStateException if it is not a valid regular expression.
+    private Pattern compileRegexLiteral(TerminalNode literal) {
+        String regex = literal.getText();
+        try {
+            return Pattern.compile(regex.substring(1, regex.length() - 1), CASE_INSENSITIVE);
+        } catch (PatternSyntaxException e) {
+            throw new IllegalStateException(
+                    "Invalid pattern %s at line %d in %s: %s"
+                            .formatted(regex, literal.getSymbol().getLine(), sourceReference, e.getDescription()),
+                    e);
+        }
     }
 
     private Alias resolveAlias(RangeResolverParser.AliasContext res) {

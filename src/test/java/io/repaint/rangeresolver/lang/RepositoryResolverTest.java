@@ -337,6 +337,16 @@ public class RepositoryResolverTest {
                 .hasMessage("Duplicate resolve declaration for com.example:widgets found in test");
     }
 
+    @Test
+    public void invalidPatternsAreReportedWithTheirLocation() {
+        assertThatThrownBy(() -> rewrite("""
+                        // an unclosed group
+                        allow unlocked /foo(bar/;
+                        """))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Invalid pattern /foo(bar/ at line 2 in test: Unclosed group");
+    }
+
     private static String rewrite(String script) throws IOException {
         var written = new StringWriter();
         RepositoryWriter.writeRangeResolveSource(parseRangeResolver("test", Reader.of(script), "", ""), written);
