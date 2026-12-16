@@ -106,7 +106,8 @@ COOLDOWN: 'cooldown';
 BOUNDS: ( LOWEST | HIGHEST | SNAPSHOT );
 
 // A comment runs to the end of the line but does not consume the line terminator,
-// so a script may end with a comment and no trailing newline.
+// so a script may end with a comment and no trailing newline. Names may contain `/`,
+// so a comment directly after one needs whitespace before it.
 COMMENT: '//' ~[\r\n]*;
 
 // Any `scheme://` URL: ports, credentials, query strings and `file://` all work.
