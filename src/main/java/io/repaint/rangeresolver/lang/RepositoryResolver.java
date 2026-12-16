@@ -298,16 +298,16 @@ public final class RepositoryResolver {
 
         List<Resolve> dockerResolves = ResolveType.DOCKER.from(rangeResolver);
         List<Resolve> resolvedResolves = ResolveType.RESOLVE.from(rangeResolver);
-        List<Resolve> overRiddenResolves = ResolveType.OVERRIDE.from(rangeResolver);
+        List<Resolve> overriddenResolves = ResolveType.OVERRIDE.from(rangeResolver);
         List<Resolve> deprecatedResolves = ResolveType.DEPRECATE.from(rangeResolver);
         List<Resolve> blacklistedResolves = ResolveType.BLACKLIST.from(rangeResolver);
         List<String> deprecatedKeysFromLocal = deprecatedResolves.map(Resolve::key);
         Map<String, Resolve> dockerResolvesFromLocal = dockerResolves.collect(Resolve.collectByKey);
         Map<String, Resolve> resolvesFromLocal = resolvedResolves.collect(Resolve.collectByKey);
-        Map<String, Resolve> overridesFromLocal = overRiddenResolves.collect(Resolve.collectByKey);
+        Map<String, Resolve> overridesFromLocal = overriddenResolves.collect(Resolve.collectByKey);
         Map<String, Resolve> deprecatesFromLocal = deprecatedResolves.collect(Resolve.collectByKey);
         Map<String, Resolve> blacklistsFromLocal = blacklistedResolves.collect(Resolve.collectByKey);
-        Map<String, Resolved> lockedFromLocal = collectAllLockedVersions(rangeResolver, overRiddenResolves);
+        Map<String, Resolved> lockedFromLocal = collectAllLockedVersions(rangeResolver, overriddenResolves);
         Map<String, Resolved> resolvedFromLocalForVersionChecking = collectAllResolvedVersions(rangeResolver);
 
         List<Resolve> imported = importedResolvers.flatMap(RangeResolver::resolves);
@@ -485,7 +485,7 @@ public final class RepositoryResolver {
         var imageName = resolve.artifact();
 
         try {
-            var resolved = revolveNamedDockerImage(imageName);
+            var resolved = resolveNamedDockerImage(imageName);
 
             return resolved.flatMap(image -> {
                 if (!image.contains("@")) {
@@ -523,7 +523,7 @@ public final class RepositoryResolver {
         pullReader.close();
     }
 
-    private Option<String> revolveNamedDockerImage(String image) throws IOException {
+    private Option<String> resolveNamedDockerImage(String image) throws IOException {
         pullDockerImage(image);
         var reader = new ProcessBuilder("docker", "inspect", "--format={{index .RepoDigests 0}}", image)
                 .redirectErrorStream(true)
@@ -538,11 +538,11 @@ public final class RepositoryResolver {
     }
 
     private Map<String, Resolved> collectAllLockedVersions(
-            RangeResolver rangeResolver, List<Resolve> overRiddenResolves) {
-        List<String> overridenKeys = overRiddenResolves.map(Resolve::key);
+            RangeResolver rangeResolver, List<Resolve> overriddenResolves) {
+        List<String> overriddenKeys = overriddenResolves.map(Resolve::key);
         return rangeResolver
                 .locked()
-                .filter(r -> !overridenKeys.contains(r.key()))
+                .filter(r -> !overriddenKeys.contains(r.key()))
                 .collect(Resolved.collectByKey);
     }
 
@@ -571,7 +571,7 @@ public final class RepositoryResolver {
             Map<String, Resolved> importedArtifacts,
             Map<String, Resolved> lockedFromLocal,
             Map<String, Resolved> resolvedThings,
-            Map<String, Resolved> blackedListedThings,
+            Map<String, Resolved> blacklistedThings,
             Map<String, Resolved> deprecatedThings,
             List<Resolved> sortedUniqueResolved) {
         Map<String, Resolved> localArtifacts = new HashMap<>(importedArtifacts);
@@ -583,7 +583,7 @@ public final class RepositoryResolver {
         }
 
         List<Resolved> sortedUniqueLocked = sortResolvedThings(localArtifacts.values().stream()
-                .filter(r -> !blackedListedThings.containsKey(r.key()))
+                .filter(r -> !blacklistedThings.containsKey(r.key()))
                 .filter(r -> !deprecatedThings.containsKey(r.key()))
                 .filter(r -> !resolvedThings.containsKey(r.key()))
                 .collect(toList()));
@@ -608,10 +608,10 @@ public final class RepositoryResolver {
             List<Resolve> imported, Map<String, Resolve> resolvesFromLocal, Map<String, Resolve>... resolutions) {
         for (Map<String, Resolve> resolveMap : resolutions) {
             // Check for duplicate resolves
-            List<Resolve> importedMinusLocal =
+            List<Resolve> resolvedInBoth =
                     imported.filter(r -> resolvesFromLocal.keySet().contains(r.key()));
 
-            List<String> duplicateResolutions = importedMinusLocal
+            List<String> duplicateResolutions = resolvedInBoth
                     .filter(r -> resolveMap.keySet().contains(r.key()))
                     .map(Resolve::key);
 
@@ -692,8 +692,8 @@ public final class RepositoryResolver {
      * @return the allow patterns.
      */
     public static Set<Pattern> allowPatterns(RangeResolver rangeResolver) {
-        TreeSet<Pattern> emptyPattens = TreeSet.of(Comparator.comparing(Pattern::toString));
-        return rangeResolver.allows().foldLeft(emptyPattens, (patterns, allow) -> patterns.add(allow.pattern()));
+        TreeSet<Pattern> emptyPatterns = TreeSet.of(Comparator.comparing(Pattern::toString));
+        return rangeResolver.allows().foldLeft(emptyPatterns, (patterns, allow) -> patterns.add(allow.pattern()));
     }
 
     /**
@@ -703,10 +703,10 @@ public final class RepositoryResolver {
      * @return the withhold patterns.
      */
     public static Set<Pattern> withheldPatterns(RangeResolver rangeResolver) {
-        TreeSet<Pattern> emptyPattens = TreeSet.of(Comparator.comparing(Pattern::toString));
+        TreeSet<Pattern> emptyPatterns = TreeSet.of(Comparator.comparing(Pattern::toString));
         return rangeResolver
                 .withheld()
-                .foldLeft(emptyPattens, (patterns, withheld) -> patterns.add(withheld.pattern()));
+                .foldLeft(emptyPatterns, (patterns, withheld) -> patterns.add(withheld.pattern()));
     }
 
     private RangeResolver parseImport(
@@ -918,22 +918,22 @@ public final class RepositoryResolver {
         } else {
             Range resolvedRange = resolveBoundRange(resolvedVersions);
             Set<ArtifactRequest> resolvedArtifactRequests =
-                    resovleArtifactRequests(repositories, resolve, resolvedRange);
+                    resolveArtifactRequests(repositories, resolve, resolvedRange);
             repositorySystem.resolveArtifacts(session, resolvedArtifactRequests.asJava());
             return some(resolvedRange);
         }
     }
 
-    private Set<ArtifactRequest> resovleArtifactRequests(
+    private Set<ArtifactRequest> resolveArtifactRequests(
             List<RemoteRepository> repositories, Resolve resolve, Range range) {
         Artifact lowerArtifact = new DefaultArtifact(
                 resolve.group(), resolve.artifact(), resolve.classifier(), resolve.extension(), range.lower());
-        Artifact upperAritifact = new DefaultArtifact(
+        Artifact upperArtifact = new DefaultArtifact(
                 resolve.group(), resolve.artifact(), resolve.classifier(), resolve.extension(), range.upper());
 
         return HashSet.of(
                 new ArtifactRequest(lowerArtifact, repositories.asJava(), ""),
-                new ArtifactRequest(upperAritifact, repositories.asJava(), ""));
+                new ArtifactRequest(upperArtifact, repositories.asJava(), ""));
     }
 
     private Range resolveBoundRange(List<Version> versions) {

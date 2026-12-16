@@ -294,17 +294,17 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
 
     private Function<RangeResolverParser.ImportedContext, Import> resolveImport(
             Set<Allow> allows, Set<Allow> withhelds) {
-        TreeSet<Pattern> emptyPattens = TreeSet.of(Comparator.comparing(Pattern::toString));
+        TreeSet<Pattern> emptyPatterns = TreeSet.of(Comparator.comparing(Pattern::toString));
 
         Set<Pattern> unlocked = allows.filter(allow -> allow.allowable() == Allowable.UNLOCKED)
-                .foldLeft(emptyPattens, (patterns, allow) -> patterns.add(allow.pattern()));
+                .foldLeft(emptyPatterns, (patterns, allow) -> patterns.add(allow.pattern()));
 
         Set<Pattern> snapshots = allows.filter(allow -> allow.allowable() == SNAPSHOTS)
-                .foldLeft(emptyPattens, (patterns, allow) -> patterns.add(allow.pattern()));
+                .foldLeft(emptyPatterns, (patterns, allow) -> patterns.add(allow.pattern()));
 
         Set<Pattern> withheld = withhelds
                 .filter(allow -> allow.allowable() == Allowable.UNLOCKED)
-                .foldLeft(emptyPattens, (patterns, allow) -> patterns.add(allow.pattern()));
+                .foldLeft(emptyPatterns, (patterns, allow) -> patterns.add(allow.pattern()));
 
         return importContext -> {
             var artifact = liftArtifact(importContext.resolvedArtifact());
@@ -335,8 +335,8 @@ public class RangeResolverVisitor extends RangeResolverBaseVisitor<RangeResolver
         return resolveResolution(resolve.resolution(), DEPRECATE, resolve.comment());
     }
 
-    private Resolve resolveOverride(RangeResolverParser.OverrideContext overide) {
-        return resolveResolution(overide.resolution(), OVERRIDE, overide.comment());
+    private Resolve resolveOverride(RangeResolverParser.OverrideContext override) {
+        return resolveResolution(override.resolution(), OVERRIDE, override.comment());
     }
 
     private Resolve resolveDocker(RangeResolverParser.DockerContext docker) {

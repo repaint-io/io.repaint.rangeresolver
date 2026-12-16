@@ -51,7 +51,7 @@ Feature: Range Resolver
     Then the dependency "io.repaint:io.repaint.api" should be resolving against the "lowest" range "[1.0.0,2.0.0)"
     And the dependency "io.repaint:io.repaint.api" should use the property "test.prop"
     And the dependency "io.repaint:io.repaint.impl" should use the property "io.repaint.impl.version"
-    And the dependency "io.repaint:io.repaint.impl" should use the classifer ""
+    And the dependency "io.repaint:io.repaint.impl" should use the classifier ""
     And the dependency "io.repaint:io.repaint.impl" should use the extension "pom"
 
   Scenario: Parse resolution of artifacts with dashes
@@ -234,7 +234,7 @@ Feature: Range Resolver
     When resolving
     Then the resolution of "com.fasterxml.jackson.core:jackson-annotations" should be "3.0-rc5"
 
-  Scenario: Resolution allow for explicit locked versions from Aether
+  Scenario: Resolution allows for a single explicit version from Aether
     Given the following script:
       """
       resolve highest com.fasterxml.jackson.core:jackson-annotations:[2.8.0];

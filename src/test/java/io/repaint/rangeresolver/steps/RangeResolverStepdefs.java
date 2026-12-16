@@ -187,8 +187,8 @@ public class RangeResolverStepdefs {
         throw new IllegalStateException("No resolution for %s with alias %s found.".formatted(artifact, property));
     }
 
-    @And("^the dependency \"([^\"]*)\" should use the classifer \"([^\"]*)\"$")
-    public void theDependencyShouldUseTheClassifer(String artifact, String classifier) {
+    @And("^the dependency \"([^\"]*)\" should use the classifier \"([^\"]*)\"$")
+    public void theDependencyShouldUseTheClassifier(String artifact, String classifier) {
         for (Resolve resolve : rangeResolver.resolves()) {
             if (artifact.equals(resolve.key()) && classifier.equals(resolve.classifier())) {
                 return;

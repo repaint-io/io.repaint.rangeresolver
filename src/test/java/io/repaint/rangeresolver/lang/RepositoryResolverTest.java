@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 public class RepositoryResolverTest {
     @Test
-    public void versionComparision() {
+    public void versionComparison() {
         assertThat(isNewerVersion("1.0.1", "1.0.2")).isFalse();
         assertThat(isNewerVersion("1.0.1", "1.0.1")).isFalse();
         assertThat(isNewerVersion("1.0.2", "1.0.1")).isTrue();
